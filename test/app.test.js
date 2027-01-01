@@ -283,3 +283,9 @@ test('pagamento do Visa: categoria própria, sem apanhar compras, e a do utiliza
   eq(['COMPRA VISA LOJA QWERTY', 'PAGAMENTO COM CARTAO LOJA', 'DEBITO CARTAO', 'CREDITO DE MONTEPIO'].map(c), Array(4).fill('x')); eq([c('ANUIDADE CARTAO VISA'), c('COMPRA CARTAO VISA CONTINENTE'), g('PAGAMENTO CARTAO VISA', 'r').c], ['banco', 'super', 'x']);
   eq([L.criarAdivinho([], new Set(), 'meu')('CARTAO VISA', 'd').c, L.criarAdivinho([], new Set(['visa']))('CARTAO VISA', 'd').c, ['Cartão Visa', 'visa', 'Cartões Visa', 'Vistas'].map(L.eVisa)], ['meu', 'x', [true, true, true, false]]);
 });
+test('PDF: texto rodado, em campos de formulário, e página que é só imagem com relatório técnico', async () => {
+  const bom = (await ler(F.bcpOnline())).linhas.map(l => [l.d, l.t, l.v, l.n]); eq(bom.length, 3);
+  for (const op of [{ virar: '0 1 -1 0 842 0' }, { virar: '-1 0 0 -1 595 842' }, { virar: '0 -1 1 0 -247 595' }, { campo: true }]) { const r = await ler(F.bcpOnline(op)); eq(r.linhas.map(l => [l.d, l.t, l.v, l.n]), bom, JSON.stringify(op)); eq(r.avisos, []); }
+  const r = await ler(F.bcpOnline({ imagem: true })), t = r.relatorio(); eq([r.linhas, r.temTexto], [[], false]); eq(/1 páginas.*\nPágina 1: 595x842, rotação 0\. Letras: 0,.*Imagens: 1\./.test(t), true);
+  const m = (await ler(F.pdf([[{ y: 50, cols: [[40, 'Maria Inventada 123456']] }]]))).relatorio(); eq([/Letras: 20.*Helvetica/.test(m), /Maria|123/.test(m)], [true, false]);
+});

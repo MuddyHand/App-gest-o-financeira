@@ -16,11 +16,11 @@ jobs:
       - run: ./hello/compilar.ps1
         shell: pwsh
       - run: npm run exe
-      - name: Instalar a versão 1.12.0, pôr dados e atualizar por cima
+      - name: Instalar a versão 1.12.1, pôr dados e atualizar por cima
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          git fetch --depth 1 origin 2f2d238b8924f0c0524a91f2767843158bde7a1e
+          git fetch --depth 1 origin 537da5c48bafd2e64dd68f3345b7723b8e6d05d0
           git worktree add anterior FETCH_HEAD
           Push-Location anterior
           npm ci; if ($LASTEXITCODE) { exit 1 }

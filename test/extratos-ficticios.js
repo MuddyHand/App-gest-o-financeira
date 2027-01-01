@@ -4,13 +4,15 @@ const W = 595, H = 842, TAM = 8;
 const larg = s => [...s].reduce((a, c) => a + (/[.,\s]/.test(c) ? 0.278 : c === '-' ? 0.333 : 0.556), 0) * TAM;
 const esc = s => s.replace(/[\\()]/g, '\\$&');
 
-function pdf(paginas) {
+// virar: matriz aplicada à página; campo: o texto vai num campo de formulário; imagem: só desenhos, sem texto
+function pdf(paginas, { virar = '', campo = false, imagem = false } = {}) {
   const obj = ['<</Type/Catalog/Pages 2 0 R>>', '', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>', '<</Type/Font/Subtype/Type1/BaseFont/Courier/Encoding/WinAnsiEncoding>>'], kids = [];
   for (const linhas of paginas) {
     const c = linhas.flatMap(({ y, cols }) => cols.map(([x, s, dir, tc, fixa]) =>
-      `BT /F${fixa ? 2 : 1} ${TAM} Tf ${tc || 0} Tc ${(dir ? x - larg(s) : x).toFixed(2)} ${H - y} Td (${esc(s)}) Tj ET`)).join('\n');
+      `${virar ? `q ${virar} cm ` : ''}BT /F${fixa ? 2 : 1} ${TAM} Tf ${tc || 0} Tc ${(dir ? x - larg(s) : x).toFixed(2)} ${H - y} Td (${esc(s)}) Tj ET${virar ? ' Q' : ''}`)).join('\n').replace(/[^]*/, t => t && (campo ? '' : imagem ? 'q 500 0 0 700 40 40 cm BI /W 1 /H 1 /BPC 8 /CS /G ID \x80 EI Q' : t));
+    const anots = campo ? linhas.map(({ y, cols }) => `<</Type/Annot/Subtype/Widget/FT/Tx/T(c${y})/V(${esc(cols.map(x => x[1]).join(' '))})/Rect[40 ${H - y - 2} 560 ${H - y + 8}]>>`).join('') : '';
     obj.push(`<</Length ${Buffer.byteLength(c, 'latin1')}>>stream\n${c}\nendstream`);
-    obj.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${H}]/Contents ${obj.length} 0 R/Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>>>`);
+    obj.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${H}]/Contents ${obj.length} 0 R/Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>${anots ? `/Annots[${anots}]` : ''}>>`);
     kids.push(`${obj.length} 0 R`);
   }
   obj[1] = `<</Type/Pages/Count ${kids.length}/Kids[${kids.join(' ')}]>>`;
@@ -80,11 +82,11 @@ function montepioRecente({ nome = true } = {}) {
     { y: 300, cols: [[200, '2026-12-31 Total de juros'], [520, '12,00', 1]] }]]);
 }
 // Movimentos online do Millennium: cabeçalho em duas linhas, mais recente primeiro
-function bcpOnline({ nome = true } = {}) {
+function bcpOnline({ nome = true, ...op } = {}) {
   const l = [['30/12/2026', 'COMPRA 999 LIDL PORTO', -1500, 98500], ['30/12/2026', '', -10000, 100000], ['05/01/2026', 'TRF DE EXEMPLO', 110000, 110000]]
     .map(([d, n, v, s]) => [[20, d], [125, d], [195, n || '-'], [500, pt(v), 1], [560, pt(s), 1]]);
   return pdf([[{ y: 30, cols: [[20, nome ? 'Millennium bcp' : 'Movimentos']] }, { y: 90, cols: [[20, 'Data de']] }, { y: 95, cols: [[125, 'Data valor'], [195, 'Descrição'], [500, 'Montante', 1], [560, 'Saldo', 1]] }, { y: 100, cols: [[20, 'lançamento']] },
-    ...linhasDe(115, l)]]);
+    ...linhasDe(115, l)]], op);
 }
 // Movimentos online da CGD: valores alinhados à esquerda, dois saldos, categoria e descrições em várias linhas
 function cgdOnline({ nome = true } = {}) {

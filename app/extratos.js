@@ -17,10 +17,18 @@
     const pdf = await tarefa.promise, linhas = [];
     try {
       for (let p = 1; p <= pdf.numPages; p++) {
-        const { items } = await (await pdf.getPage(p)).getTextContent();
-        const its = items.filter(i => i.str?.trim()).map(i => ({
-          s: i.str, x: i.transform[4], x2: i.transform[4] + i.width, y: i.transform[5], h: Math.abs(i.transform[3]) || 8,
-        })).sort((a, b) => b.y - a.y || a.x - b.x);
+        const pag = await pdf.getPage(p); let { items } = await pag.getTextContent(); items = items.filter(i => i.str?.trim());
+        // Página quase sem texto: pode estar em campos de formulário ou em notas por cima dela
+        if (items.length < 5) for (const a of await pag.getAnnotations().catch(() => [])) {
+          const t = typeof a.fieldValue === 'string' && a.fieldValue || a.contentsObj?.str || '', [x, y, x2, y2] = a.rect, ls = a.subtype === 'Widget' || a.subtype === 'FreeText' ? t.split(/\r\n|\r|\n/) : [], h = (y2 - y) / (ls.length || 1);
+          ls.forEach((s, k) => { if (s.trim()) items.push({ str: s, width: x2 - x, transform: [h * 0.8, 0, 0, h * 0.8, x, y2 - h * (k + 0.8)] }); });
+        }
+        // Texto deitado ou ao contrário: roda as coordenadas conforme o sentido da maioria
+        const votos = [0, 0, 0, 0], sentido = ([a, b]) => Math.abs(a) >= Math.abs(b) ? a >= 0 ? 0 : 2 : b > 0 ? 1 : 3; items.forEach(i => votos[sentido(i.transform)] += i.str.length);
+        const g = votos.indexOf(Math.max(...votos)), roda = (x, y) => [[x, y], [y, -x], [-x, -y], [-y, x]][g];
+        const its = items.filter(i => sentido(i.transform) === g).map(i => {
+          const [x, y] = roda(i.transform[4], i.transform[5]); return { s: i.str, x, x2: x + i.width, y, h: Math.hypot(i.transform[2], i.transform[3]) || 8 };
+        }).sort((a, b) => b.y - a.y || a.x - b.x);
         let atual = null;
         for (const i of its) {
           if (!atual || Math.abs(atual.y - i.y) > Math.min(atual.h, i.h) * 0.45) linhas.push(atual = { y: i.y, h: i.h, p, itens: [] });
@@ -29,6 +37,23 @@
       }
     } finally { await tarefa.destroy(); }
     return linhas.map(montar);
+  }
+
+  /* Dados técnicos de um PDF que não se conseguiu ler, sem nada do que lá está escrito: programa que o criou, e por página o tamanho,
+     a rotação, as letras, as imagens, os desenhos, os tipos de letra e as anotações. */
+  const OPS = { setFont: 37, showText: 44, imagens: [83, 84, 85, 86, 87, 88, 89], constructPath: 91 }; // Códigos do pdf.js 4.10.38, que vem na app
+  async function tecnico(bytes, pdfjs) {
+    const tarefa = pdfjs.getDocument({ data: bytes, isEvalSupported: false, useSystemFonts: true, verbosity: 0 }), r = [];
+    try {
+      const pdf = await tarefa.promise, { info } = await pdf.getMetadata().catch(() => ({ info: {} })), limpa = s => String(s || 'não diz').replace(/\S*@\S*|[\\/]\S*|\d{5,}/g, '…').slice(0, 80);
+      r.push(`PDF ${info.PDFFormatVersion || ''}, ${pdf.numPages} páginas. Programa: ${limpa(info.Creator)}. Gerado por: ${limpa(info.Producer)}. Formulário: ${info.IsXFAPresent ? 'XFA' : info.IsAcroFormPresent ? 'sim' : 'não'}.`);
+      for (let p = 1; p <= Math.min(pdf.numPages, 5); p++) {
+        const pag = await pdf.getPage(p), { items } = await pag.getTextContent(), ops = await pag.getOperatorList(), an = await pag.getAnnotations().catch(() => []), n = (...v) => ops.fnArray.filter(f => v.includes(f)).length, v = pag.getViewport({ scale: 1 }), t = items.map(i => i.str).join('');
+        const fontes = [...new Set(ops.fnArray.flatMap((f, i) => f === OPS.setFont ? [ops.argsArray[i][0]] : []))].map(f => { try { const x = pag.commonObjs.get(f); return `${limpa(x.name)} (${x.type || '?'})`; } catch { return '?'; } });
+        r.push(`Página ${p}: ${Math.round(v.width)}x${Math.round(v.height)}, rotação ${pag.rotate}. Letras: ${t.replace(/\s/g, '').length}, estranhas: ${(t.match(/[\u0000-\u001f\ue000-\uf8ff\ufffd]/g) || []).length}, pedaços: ${items.length}. Imagens: ${n(...OPS.imagens)}. Desenhos: ${n(OPS.constructPath)}. Textos: ${n(OPS.showText)}. Tipos de letra: ${fontes.join(', ') || 'nenhum'}. Anotações: ${[...new Set(an.map(a => a.subtype))].join(', ') || 'nenhuma'}.`);
+      }
+    } catch (e) { r.push(`Erro ao analisar: ${e?.name || '?'}`); } finally { await tarefa.destroy(); }
+    return r.join('\n');
   }
 
   // Junta os pedaços de uma linha e guarda onde cada letra cai na página
@@ -310,5 +335,8 @@
   const mascarar = linhas => linhas.slice(0, 400).map(l => `p${l.p} y${Math.round(l.y)} | ` + [...l.itens].sort((a, b) => a.x - b.x).map(i =>
     `[${Math.round(i.x)}-${Math.round(i.x2)}] ` + esconder(i.s)).join('  ')).join('\n');
 
-  globalThis.Extratos = { interpretar, linhasDoPdf, montar, mascarar, esconder, procurarBanco: procura, interpretarCartao, ler: async (bytes, pdfjs, pago) => { const l = await linhasDoPdf(bytes, pdfjs); return { ...(interpretarCartao(l, pago) || interpretar(l)), relatorio: () => mascarar(l) }; } };
+  globalThis.Extratos = { interpretar, linhasDoPdf, montar, mascarar, esconder, procurarBanco: procura, interpretarCartao, ler: async (bytes, pdfjs, pago) => {
+    const copia = bytes.slice(), l = await linhasDoPdf(bytes, pdfjs), r = interpretarCartao(l, pago) || interpretar(l), t = r.linhas.length ? '' : await tecnico(copia, pdfjs) + '\n\n';
+    return { ...r, relatorio: () => t + mascarar(l) };
+  } };
 })();

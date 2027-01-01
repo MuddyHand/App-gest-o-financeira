@@ -94,7 +94,7 @@ async function lerFicheiro(f, pago) {
   try {
     const X = globalThis.Folhas, b = new Uint8Array(await f.arrayBuffer()); pdf = X.ePdf(b) || !/\.(xls[xm]?|csv|txt)$/i.test(f.name);
     const r = pdf ? await globalThis.Extratos.ler(b, await carregarPdfjs(), pago) : await X.ler(b);
-    return { r, erro: r.linhas.length ? '' : r.temTexto ? `Não encontrei movimentos em ${f.name}.` : `${f.name} parece ser uma imagem digitalizada, sem texto para ler.` };
+    return { r, erro: r.linhas.length ? '' : r.temTexto ? `Não encontrei movimentos em ${f.name}.` : `${f.name} não tem texto que a app consiga ler. Deve ser uma imagem, mesmo que o teu programa de PDF deixe selecionar as palavras. No site do banco, descarrega os movimentos em Excel ou CSV, ou o extrato em PDF, em vez de imprimir a página.` };
   } catch (e) {
     return { erro: e?.name === 'PasswordException' ? `${f.name} está protegido com palavra-passe. Guarda uma cópia sem ela e tenta de novo.` : e?.message === 'leitor' ? 'Não consegui carregar o leitor de PDF.' : e?.name === 'Grande' ? `${f.name} é demasiado grande para um extrato.` : `${f.name} não parece ser um ${pdf ? 'PDF' : 'ficheiro de Excel'} válido.` };
   }
@@ -107,7 +107,7 @@ async function importar(ficheiros) {
     for (const f of fs) {
       avisar(`A ler ${f.name}…`);
       const { r, erro } = await lerFicheiro(f);
-      if (!r?.linhas.length) { if (r?.temTexto) ultimoRel = r.relatorio; erros.push(erro); continue; }
+      if (!r?.linhas.length) { if (r) ultimoRel = r.relatorio; erros.push(erro); continue; }
       if (r.cartao) { erros.push(`${f.name} é um extrato do cartão. Abre em Movimentos o pagamento do cartão que saiu da conta e carrega em "Desmembrar com o extrato do cartão".`); continue; }
       let linhas = r.linhas, revisto = false;
       const conta = await contaDoExtrato(f.name, r); if (!conta) { erros.push(`${f.name} não foi introduzido.`); continue; }
@@ -593,7 +593,7 @@ $('f-desm').onclick = async () => {
 };
 $('visa').onchange = async e => {
   const f = e.target.files[0], m = ids.get(aDesmembrar); e.target.value = ''; if (!f || !m) return;
-  const { r, erro } = await lerFicheiro(f, { d: m.d }); if (!r?.linhas.length) { ultimoRel = r?.temTexto ? r.relatorio : null; $('dmov').close(); return avisar(erro, null, !!ultimoRel); }
+  const { r, erro } = await lerFicheiro(f, { d: m.d }); if (!r?.linhas.length) { ultimoRel = r?.relatorio || null; $('dmov').close(); return avisar(erro, null, !!ultimoRel); }
   $('dmov').close(); ultimoRel = r.relatorio; desmembrar(m, f.name, r);
 };
 function desmembrar(m, nome, r) {
