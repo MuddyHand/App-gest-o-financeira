@@ -15,7 +15,7 @@ button{min-height:42px;padding:8px 16px;border:0;border-radius:10px;background:v
 .topo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding-block:22px 8px}
 .marca{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:600;white-space:nowrap}.marca svg{width:32px;height:32px}
 .topo input{width:auto!important;flex:1 1 150px;max-width:240px;border-color:transparent!important}
-nav{display:flex;gap:2px;margin-inline-start:auto}nav a{color:var(--sub);text-decoration:none;padding:10px 11px;border-radius:8px}nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--ink);font-weight:600}
+nav{display:flex;align-items:center;gap:2px;margin-inline-start:auto}nav a{color:var(--sub);text-decoration:none;padding:10px 11px;border-radius:8px}nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--ink);font-weight:600}
 @media(min-width:1120px){body[data-ecra=resumo]{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto 1fr}body[data-ecra=resumo] main{display:contents}body[data-ecra=resumo] aside{grid-column:2;grid-row:1/3}body[data-ecra=resumo] .larg{width:100%;max-width:1100px}}
 
 /* Corpo */
@@ -103,5 +103,5 @@ textarea{width:100%;font:13px/1.5 Consolas,monospace;border:1px solid var(--linh
 body[data-fechado]>:not(#entrada,script){display:none!important}
 #entrada{position:fixed;inset:0;z-index:8;overflow:auto;display:grid;padding:24px;background:var(--fundo)}
 #entrada form{width:min(460px,100%);margin:auto;padding:32px;gap:18px}#entrada form>svg{width:48px;height:48px}#entrada .espera{opacity:.6;cursor:progress}
-.codigo{font:600 21px/1.6 Consolas,monospace;letter-spacing:.04em;text-align:center;background:var(--campo);border-radius:12px;padding:14px;user-select:all;overflow-wrap:anywhere}
+.codigo{font:600 18px/1.6 Consolas,monospace;text-align:center;background:var(--campo);border-radius:12px;padding:14px;user-select:all;overflow-wrap:anywhere}
 #bloquear{display:grid;place-items:center;width:42px;padding:0;background:none;color:var(--sub)}#bloquear:hover{color:var(--ink)}#bloquear svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
