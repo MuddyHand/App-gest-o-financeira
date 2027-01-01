@@ -23,23 +23,27 @@ nav{display:flex;gap:2px;margin-inline-start:auto}nav a{color:var(--sub);text-de
 .cartao{background:var(--bg);border-radius:16px;padding:24px;box-shadow:var(--sombra)}
 .cartao,.corpo>section{display:grid;gap:16px;align-content:start}
 .cab{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px}
-.titulo{display:flex;align-items:center;gap:14px}.titulo h1{color:var(--azul)}.titulo .ico{width:46px;height:46px;border-radius:14px}
 .nota,.vazio{color:var(--sub);font-size:15px}.larg.vazio{padding-block:40px}
-.ico{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:12px;color:#fff}.ico svg,.bola svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ico{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:12px;color:#fff}.ico svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .pares{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:26px;align-items:start}
 
 /* Filtros */
 .filtrar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.filtrar select,.filtrar input{width:auto!important;max-width:100%;border-color:transparent!important;box-shadow:var(--sombra)}
-.passo,.mes{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.passo button,.mes button{background:none;width:36px;padding:0;font-size:22px}.mes b{min-width:9.5em;text-align:center;font-weight:600}
+.filtrar #fc{max-width:184px}.filtrar .passo{gap:2px}
+.passo,.mes{display:flex;flex-wrap:wrap;align-items:center}.mes{gap:6px}.passo button,.mes button{background:none;width:36px;padding:0;font-size:22px}.mes b{min-width:9.5em;text-align:center;font-weight:600}
 
-/* Cartão principal: totais, colunas e anel */
+/* Quadro do topo */
+.heroi{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px 40px;align-items:center;padding:28px}.heroi h1{font-size:21px}
+.total{font-size:clamp(44px,5.6vw,74px);font-weight:700;line-height:1.05;letter-spacing:-.025em;margin:8px 0 16px;white-space:nowrap}.mais{color:light-dark(#0b8a52,#3ecf8e)}.menos{color:light-dark(#d92d20,#ff7b6e)}
+.numeros{display:flex;flex-wrap:wrap;gap:8px 36px;color:var(--sub)}.numeros b{display:block;font-size:20px;font-weight:600;color:var(--ink);white-space:nowrap}
+.importar{display:grid;gap:10px;background:light-dark(#eaf2ff,#1f2c47);border-radius:14px;padding:20px}.importar p{font-size:15px;line-height:1.5}.importar .link{min-height:32px;padding:2px 0}
+
+/* Colunas e anel */
 .painel{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);padding:0}
 .painel>div{display:grid;gap:22px;align-content:start;padding:26px}.painel>div+div{border-inline-start:1px dashed var(--linha);justify-items:center}.painel h2{justify-self:start}
-.numeros{display:flex;flex-wrap:wrap;gap:18px 34px;justify-content:space-between}.numeros>div{display:grid;gap:3px;justify-items:start}.numeros b{font-size:clamp(20px,2.1vw,25px);font-weight:600;white-space:nowrap}.numeros .nota{font-size:15px}
-.bola{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;box-shadow:var(--sombra);background:light-dark(#fff,#2a2e3b);margin-bottom:6px}.bola svg{stroke-width:2.4;width:20px;height:20px}
 .graf-e{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px}
-.marcas{display:grid;align-content:space-between;text-align:end;font-size:13px;color:var(--sub);height:210px;margin-block:-9px 0;padding-bottom:0;translate:0 0}.marcas span{line-height:18px}
-.graf{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);height:192px;border-bottom:1px solid var(--linha)}
+.marcas{display:grid;align-content:space-between;text-align:end;font-size:13px;color:var(--sub);height:268px;margin-block:-9px 0;padding-bottom:0;translate:0 0}.marcas span{line-height:18px}
+.graf{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);height:250px;border-bottom:1px solid var(--linha)}
 .col{position:relative;display:flex;align-items:end;justify-content:center;gap:3px;height:100%;min-height:0;padding:0;background:none;border-radius:8px 8px 0 0}
 .col:hover,.col[aria-pressed=true]{background:var(--campo)}
 .col i{width:min(18px,36%);border-radius:5px 5px 0 0;background:var(--rec)}.col i.des{background:var(--des)}
@@ -92,5 +96,5 @@ textarea{width:100%;font:13px/1.5 Consolas,monospace;border:1px solid var(--linh
 .faixa-exemplo{display:flex;flex-wrap:wrap;gap:0 16px;align-items:center;justify-content:space-between;background:light-dark(#dfeaff,#1d2f52);border-radius:12px;padding:6px 16px;font-size:15px}
 .acoes{display:flex;flex-wrap:wrap;gap:10px}
 .inicio{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:40px;align-items:center;padding:clamp(24px,5vw,60px)}.inicio h1{font-size:clamp(30px,4vw,46px)}.inicio>div{display:grid;gap:16px;justify-items:start}.inicio .desenho{display:grid;grid-template-columns:repeat(3,72px);gap:16px;justify-content:center}.desenho .ico{width:72px;height:72px;border-radius:20px}.desenho svg{width:38px;height:38px}
-@media(max-width:820px){.painel,.inicio{grid-template-columns:minmax(0,1fr)}.painel>div+div{border:0;border-top:1px dashed var(--linha)}}
+@media(max-width:820px){.painel,.inicio,.heroi{grid-template-columns:minmax(0,1fr)}.painel>div+div{border:0;border-top:1px dashed var(--linha)}}
 @media(max-width:620px){nav{margin-inline:-8px;width:100%}nav a{padding-inline:8px}.topo input{max-width:none}}

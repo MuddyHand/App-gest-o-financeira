@@ -27,5 +27,5 @@
     const t = T[id], n = t ? 0 : [...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
     return `<span class="ico" style="background:${t ? t[0] : CORES[n % CORES.length]}">${svg((t || T._)[1])}</span>`;
   };
-  globalThis.Icones = { svg, categoria, sai: svg('M12 4v15M6 13l6 6 6-6'), entra: svg('M12 20V5M6 11l6-6 6 6'), saldo: svg('M5 9h14M5 15h14'), mais: svg('M12 5v14M5 12h14') };
+  globalThis.Icones = { svg, categoria, mais: svg('M12 5v14M5 12h14') };
 })();

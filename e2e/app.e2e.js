@@ -27,7 +27,7 @@ async function abrir() {
   await p.waitForFunction(() => !/ZXPTO/.test(document.querySelector('#p-o').textContent) || !document.querySelector('#dperg').open);
   if (await p.locator('#dperg[open]').count()) await p.click('#dperg [data-fechar]');
   assert.match(await aviso('guardada'), /^1 resposta guardada/);
-  assert.match((await p.textContent('.numeros')).replace(/\s+/g, ' '), /1 995,45 €Saídas.*−494,41 €.*1 501,04 €Entradas/);
+  assert.match((await p.textContent('.numeros')).replace(/\s+/g, ' '), /Receitas1 501,04 €Despesas1 995,45 €/); assert.match((await p.textContent('.total.menos')).replace(/\s/g, ' '), /^−494,41 €$/);
   await p.click('#fecharaviso'); await p.screenshot({ path: path.join(pasta, '1-resumo.png') });
   await p.setInputFiles('#ficheiros', tres);
   assert.match(await aviso('existia'), /^0 movimentos introduzidos.*17 já existiam/);
@@ -57,6 +57,7 @@ async function abrir() {
   await p.waitForSelector('#dperg[open]'); assert.match(await titulo(), /1 de 2/); assert.equal(await p.isChecked('#p-l'), false);
   await p.fill('#p-n', 'Jantar'); await p.selectOption('#p-c', 'rest'); await p.click('#fperg .forte'); await p.waitForFunction(() => /2 de 2/.test(document.querySelector('#dperg-t').textContent));
   assert.match(await p.textContent('#p-ult'), /Jantar/); await p.fill('#p-n', 'Jantar'); await p.selectOption('#p-c', 'rest'); await p.click('#fperg .forte'); await aviso('2 respostas');
+  await p.click('a[href="#resumo"]'); await p.selectOption('#fp', 'mes'); await p.selectOption('#fm', '12'); await p.click('a[href="#movimentos"]'); await p.selectOption('#fm', '10');
   const linhas = () => p.locator('#lista .mov .d').allTextContents(), descer = () => p.locator('#lista .mov button').first().click();
   await p.click('a[href="#movimentos"]'); await p.waitForSelector('#lista .mov'); assert.deepEqual(await linhas(), ['Jantar', 'Jantar']);
   await descer(); assert.equal(await p.isChecked('#f-l'), false); await p.fill('#f-n', 'Prenda de Natal'); await p.selectOption('#f-c', 'compras'); await p.click('#fmov .forte'); await aviso('^Guardado');
@@ -81,7 +82,7 @@ async function abrir() {
   await p.click('a[href="#movimentos"]'); await p.waitForSelector('#lista .mov'); assert.match(await p.textContent('#lista .mov'), /Explicações de matemática.*Filhos/s);
 
   // Página principal: período e filtros mudam os totais e os gráficos
-  await p.click('a[href="#resumo"]'); const val = async () => (await p.textContent('.numeros b')).replace(/\s/g, ' '), nCol = () => p.locator('.col').count();
+  await p.click('a[href="#resumo"]'); const val = async () => (await p.textContent('.total')).replace(/\s/g, ' '), nCol = () => p.locator('.col').count();
   await p.selectOption('#fp', 'ano'); assert.equal(await nCol(), 12); await p.waitForSelector('#svg path');
   await p.screenshot({ path: path.join(pasta, '6-ano.png'), fullPage: true });
   await p.selectOption('#fp', 'tudo'); assert.equal(await nCol(), 2);

@@ -244,7 +244,8 @@ function resumo() {
   if (vazio) return `<div class="larg corpo"><section class="cartao inicio"><div><h1>Junta os teus extratos e vê para onde vai o dinheiro</h1><p class="nota">Os movimentos entram sozinhos. Quando a app não reconhece um, pergunta-te o que é e fica a saber para a próxima. Os ficheiros são lidos neste computador e não saem daqui.</p>
     <button type="button" class="forte" data-importar>Inserir extratos em PDF</button><div class="acoes"><button type="button" class="link" data-novo>Escrever um movimento à mão</button>${armazem?.modo !== 'exemplo' ? '<button type="button" class="link" data-exemplo>Experimentar com dados de exemplo</button>' : ''}</div></div>
     <div class="desenho" aria-hidden="true">${['super', 'casa', 'transp', 'rest', 'saude', 'compras', 'lazer', 'sal', 'educ'].map(I.categoria).join('')}</div></section></div>`;
-  const titulo = filtro.c ? nomeCat(filtro.c) : 'As minhas contas', soEnt = filtro.t === 'r' || cats.find(c => c.id === filtro.c)?.t === 'r';
+  const titulo = filtro.c ? `${nomeCat(filtro.c)} ${p.nome}` : filtro.t === 'd' ? `Saídas ${p.nome}` : filtro.t === 'r' ? `Entradas ${p.nome}` : `${total > 0 ? 'Sobrou' : total < 0 ? 'Gastaste a mais' : 'Saldo'} ${p.nome}`;
+  const saldoMesmo = !filtro.t && !filtro.c, soEnt = filtro.t === 'r' || cats.find(c => c.id === filtro.c)?.t === 'r';
   const contar = {}; for (const m of ms) contar[m.c] = (contar[m.c] || 0) + 1;
   const todas = [...cats, L.ESPECIAIS[0]], tops = todas.map(c => [c, (soEnt ? t.catsR : t.cats)[c.id] || 0]).filter(x => x[1]).sort((x, y) => y[1] - x[1]).slice(0, 6);
   const lado = [...todas, ...(filtro.c === L.PROPRIAS ? [L.ESPECIAIS[1]] : [])].map(c => [c, t.cats[c.id] || 0, t.catsR[c.id] || 0]).filter(([c, d, e]) => d || e || (umMes && c.l && !c.o && !filtro.c && filtro.t !== 'r')).sort((x, y) => Math.max(y[1], y[2]) - Math.max(x[1], x[2]));
@@ -252,19 +253,17 @@ function resumo() {
   const bancos = {}; for (const i of imports) if (i.s != null && (!bancos[i.b] || i.sd > bancos[i.b].sd)) bancos[i.b] = i;
   const lb = Object.values(bancos);
   return `<div class="larg corpo">${avisoExemplo()}
-    <div class="titulo">${filtro.c ? I.categoria(filtro.c) : I.categoria('levant')}<div><h1>${esc(titulo)}</h1><p class="nota">${esc(p.nome[0].toUpperCase() + p.nome.slice(1))}</p></div></div>
     ${barraFiltros()}
+    <section class="cartao heroi"><div><h1>${esc(titulo)}</h1><p class="total${saldoMesmo && total ? total > 0 ? ' mais' : ' menos' : ''}">${total < 0 && saldoMesmo ? '−' : ''}${eur(Math.abs(total))}</p>
+      <div class="numeros">${filtro.t !== 'd' ? `<span>Receitas<b>${eur(t.rec)}</b></span>` : ''}${filtro.t !== 'r' ? `<span>Despesas<b>${eur(t.des)}</b></span>` : ''}</div></div>
+      <div class="importar"><button type="button" class="forte" data-importar>Inserir extratos em PDF</button><p>CGD, Banco Montepio e Millennium bcp. Podes escolher vários de uma vez. Os ficheiros são lidos neste computador e não saem daqui.</p><button type="button" class="link" data-novo>Escrever um movimento à mão</button></div></section>
     ${sem ? `<div class="chamada"><span>${plural(sem, 'movimento que a app não reconhece', 'movimentos que a app não reconhece')}.</span><button type="button" class="forte" data-perguntar>Responder</button></div>` : ''}
-    <section class="cartao painel"><div><div class="numeros">
-        ${filtro.t !== 'r' ? `<div><span class="bola" style="color:var(--des)">${I.sai}</span><b>${eur(t.des)}</b><span class="nota">Saídas</span></div>` : ''}
-        ${!filtro.t && !filtro.c ? `<div><span class="bola" style="color:var(--saldo)">${I.saldo}</span><b class="total">${total < 0 ? '−' : ''}${eur(Math.abs(total))}</b><span class="nota">${total < 0 ? 'Gastaste a mais' : 'Sobrou'}</span></div>` : ''}
-        ${filtro.t !== 'd' ? `<div><span class="bola" style="color:var(--rec)">${I.entra}</span><b>${eur(t.rec)}</b><span class="nota">Entradas</span></div>` : ''}</div>${grafico(p)}</div>
+    <section class="cartao painel"><div>${grafico(p)}</div>
       <div>${orcamento(p)}</div></section>
     <section><h2>${soEnt ? 'De onde veio o dinheiro' : 'Categorias com maior despesa'}</h2>${tops.length ? `<div class="topcats">${tops.map(([c, v]) => `<button type="button" data-cat="${esc(c.id)}">${I.categoria(c.id)}<span>${esc(c.nome)}</span><b>${eur(v)}</b></button>`).join('')}</div>` : '<p class="nota">Nada com estes filtros.</p>'}</section>
     ${prepararLinha(p, ms)}
     <section class="cartao"><div class="cab"><h2>Últimos movimentos</h2><a href="#movimentos">Ver todos</a></div><div>${ms.slice(0, 6).map(m => linhaMov(m, true)).join('') || '<p class="nota">Sem movimentos com estes filtros.</p>'}</div></section></div>
-  <aside><section><button type="button" class="forte" data-importar>Inserir extratos em PDF</button><button type="button" data-novo>Escrever um movimento à mão</button></section>
-    <section><h2>Categorias</h2><div class="linhas">${lado.map(([c, d, e]) => `<button type="button" data-cat="${esc(c.id)}">${I.categoria(c.id)}<b>${esc(c.nome)}</b><span class="val">${e > d ? '+' : ''}${eur(Math.max(d, e))}</span>${sub(c, d)}</button>`).join('')}<button type="button" data-novacat><span class="ico vazia">${I.mais}</span><span class="nova">Nova categoria</span></button></div></section>
+  <aside><section><h2>Categorias</h2><div class="linhas">${lado.map(([c, d, e]) => `<button type="button" data-cat="${esc(c.id)}">${I.categoria(c.id)}<b>${esc(c.nome)}</b><span class="val">${e > d ? '+' : ''}${eur(Math.max(d, e))}</span>${sub(c, d)}</button>`).join('')}<button type="button" data-novacat><span class="ico vazia">${I.mais}</span><span class="nova">Nova categoria</span></button></div></section>
     <section>${calendario()}</section>
     ${lb.length ? `<section><h2>Saldo no último extrato</h2><div class="bancos">${lb.map(i => `<div><span>${esc(i.b)}</span><b class="val">${eur(i.s)}</b><small>em ${esc(dataCurta(i.sd))}</small></div>`).join('')}</div></section>` : ''}</aside>`;
 }

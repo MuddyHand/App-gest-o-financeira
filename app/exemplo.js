@@ -1,6 +1,6 @@
 // Dados inventados para experimentar a app sem guardar nada.
 globalThis.dadosExemplo = (hoje) => {
-  const { somaMes, criarAdivinho } = globalThis.Logica, renda = { t: 'd', k: 'TRF RENDA CASA', o: 'TRF RENDA CASA', n: 'Renda de casa', c: 'casa' }, g = criarAdivinho([{ id: 'e1', ...renda }]), docs = { dic: { r: { e1: renda } }, cats: { c: { _total: { l: 145000 }, super: { l: 28000 }, rest: { l: 9000 } } }, imports: { i: {} } };
+  const { somaMes, criarAdivinho } = globalThis.Logica, renda = { t: 'd', k: 'TRF RENDA CASA', o: 'TRF RENDA CASA', n: 'Renda de casa', c: 'casa', s: 1 }, g = criarAdivinho([{ id: 'e1', ...renda }]), docs = { dic: { r: { e1: renda } }, cats: { c: { _total: { l: 145000 }, super: { l: 28000 }, rest: { l: 9000 } } }, imports: { i: {} } };
   const base = [[1, 'd', 65000, 'TRF RENDA CASA', 'CGD'], [3, 'd', 7240, 'DD EDP COMERCIAL', 'CGD'], [4, 'd', 6418, 'COMPRA CONTINENTE LISBOA', 'CGD'], [6, 'd', 4000, 'COMPRA NAVEGANTE METRO', 'Millennium bcp'],
     [8, 'd', 1199, 'DD NETFLIX', 'Millennium bcp'], [9, 'd', 2350, 'COMPRA RESTAURANTE O PATIO', 'CGD'], [12, 'd', 8125, 'COMPRA PINGO DOCE ALVALADE', 'CGD'], [14, 'd', 3890, 'DD VODAFONE PORTUGAL', 'CGD'],
     [17, 'd', 1845, 'COMPRA FARMACIA CENTRAL', 'Banco Montepio'], [19, 'd', 5230, 'COMPRA MERCADONA', 'Banco Montepio'], [20, 'd', 4575, 'COMPRA RESTAURANTE MARISOL', 'CGD'], [22, 'd', 2700, 'COMPRA QWERTY LDA', 'Millennium bcp'], [23, 'r', 148000, 'ORDENADO EMPRESA EXEMPLO', 'CGD'], [27, 'd', 3390, 'COMPRA CONTINENTE ONLINE', 'CGD']];
