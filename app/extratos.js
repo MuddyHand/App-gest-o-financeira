@@ -3,6 +3,7 @@
    usa o saldo para confirmar cada valor e sinal. Formatos considerados:
    - CGD: AAAA-MM-DD ou DD-MM-AAAA, 1.234,56, débitos com "-"
    - Banco Montepio: AAAA-MM-DD, 1.234,56, débitos com "-"
+   - Millennium bcp (movimentos online): DD/MM/AAAA, 1.234,56, débitos com "-" na coluna Montante
    - Millennium bcp (extrato combinado): MM.DD, 1 234.56, colunas débito/crédito sem sinal */
 (() => {
   const { norm, valida } = globalThis.Logica;
@@ -89,7 +90,7 @@
   };
 
   // ---- Banco ----
-  function banco(linhas) {
+  function banco(linhas, cabecalhos) {
     const procura = t =>
       /ACTIVOBANK|ACTVPTPL/.test(t) ? 'ActivoBank' :
       /CGDIPTPL|CAIXA GERAL DE DEPOSITOS|CAIXADIRECTA|PT50 ?0035/.test(t) ? 'CGD' :
@@ -97,16 +98,27 @@
       /BCOMPTPL|MILLENNIUM|MILLENIUM|BANCO COMERCIAL PORTUGUES|PT50 ?0033/.test(t) ? 'Millennium bcp' : null;
     // Fora das linhas de movimentos, para uma transferência "para o Montepio" não enganar
     const t = linhas.filter(l => !dataInicial(l.t)).map(l => norm(l.t));
-    return procura(t.slice(0, 40).join('\n')) || procura(t.join('\n')) || (/EXTRATO COMBINADO/.test(t.join('\n')) ? 'Millennium bcp' : 'Outro banco');
+    return procura(t.slice(0, 40).join('\n')) || procura(t.join('\n')) || (
+      /EXTRATO COMBINADO/.test(t.join('\n')) || cabecalhos.some(c => /LANC.*DESCRITIVO.*DEBITO|DATA VALOR DESCRICAO MONTANTE SALDO/.test(c)) ? 'Millennium bcp' :
+      cabecalhos.some(c => /IMPORTANCIA.*SALDO CONT/.test(c)) ? 'Banco Montepio' : 'Outro banco');
   }
 
+  // Cabeçalho da tabela de movimentos: "Data Mov. | Data Valor | Descrição | Importância | Saldo Cont."
+  const eCabecalho = l => {
+    const n = norm(l.t);
+    return n.length < 160 && /DESCRICAO|DESCRITIVO/.test(n) && /IMPORTANCIA|MONTANTE|VALOR|MOVIMENTO|DEBITO|SALDO/.test(n) && !dataInicial(l.t) && !valoresFinais(l, 0).length;
+  };
+
   // ---- Linhas -> movimentos ----
+  // Só contam as linhas das tabelas de movimentos. O resto do extrato serve apenas para saber o banco e o ano.
   function interpretar(linhas) {
-    const avisos = [], nomeBanco = banco(linhas), per = periodo(linhas);
-    let colunas = null, seccao = 0, ultimo = null, abertura = null, fecho = null;
+    const avisos = [], cabs = linhas.filter(eCabecalho).map(l => norm(l.t)), nomeBanco = banco(linhas, cabs), per = periodo(linhas);
+    let tabela = cabs.length ? null : {}, colunas = null, seccao = 0, ultimo = null, abertura = null, fecho = null;
     const rows = [], aberturas = {};
     for (const l of linhas) {
       const n = norm(l.t);
+      if (eCabecalho(l)) { tabela = {}; colunas = null; ultimo = null; }
+      if (!tabela) continue;
       // Cabeçalho com colunas separadas de débito e crédito
       const deb = /DEBITOS?\b/.exec(n), cre = /CREDITOS?\b/.exec(n), dt = dataInicial(l.t);
       if (!dt && deb && cre && n.length < 160 && !valoresFinais(l, 0).length) {
@@ -120,6 +132,9 @@
       if (/SALDO\b.{0,14}\bFINAL/.test(n)) { const v = valoresFinais(l, 0).pop(); if (v) fecho = { v: v.sinal < 0 ? -v.c : v.c, seccao }; ultimo = null; continue; }
       const vs = dt && valoresFinais(l, dt.n);
       if (dt && vs.length) {
+        // Uma linha com data fora da coluna de datas não é da tabela
+        const x0 = l.pos[l.t.search(/\S/)]; tabela.x ??= x0;
+        if (cabs.length && Math.abs(x0 - tabela.x) > l.h * 2) { ultimo = null; continue; }
         let ini = dt.n; const dv = dataInicial(l.t.slice(ini)); if (dv) ini += dv.n;
         const desc = l.t.slice(ini, vs[0].i).replace(/\s+/g, ' ').replace(/[€|]/g, '').trim();
         if (/^(SALDO|TOTAL|A TRANSPORTAR|TRANSPORTE)\b/.test(norm(desc))) { ultimo = null; continue; }
@@ -186,6 +201,7 @@
     const semSaldo = ok.filter(r => r.saldo == null).length;
     const comSaldo = ok.filter(r => r.saldo != null);
     const ult = comSaldo.length ? comSaldo[dir > 0 ? comSaldo.length - 1 : 0] : null;
+    if (!cabs.length) avisos.push('Não reconheci o cabeçalho da tabela de movimentos.');
     if (falhas) avisos.push(`Em ${falhas} ${falhas === 1 ? 'linha, o saldo não bate' : 'linhas, o saldo não bate'} certo com o valor. Pode faltar algum movimento.`);
     if (duvidas) avisos.push(`Em ${duvidas} ${duvidas === 1 ? 'linha' : 'linhas'} não se percebe se é despesa ou receita.`);
     if (fecho && ult && ult.seccao === fecho.seccao && fecho.v !== ult.saldo) avisos.push('O saldo final do extrato não coincide com o último movimento lido.');
@@ -193,7 +209,7 @@
     return {
       banco: nomeBanco, avisos, fiavel: !avisos.length, temTexto: true,
       saldo: ult && { v: ult.saldo, d: ult.d },
-      linhas: ok.filter(r => r.c > 0).map(r => ({ d: r.d, v: r.c, t: r.sinal < 0 ? 'd' : 'r', n: r.desc || 'Sem descrição', duvida: !!(r.duvida || r.falha) })),
+      linhas: ok.filter(r => r.c > 0).map(r => ({ d: r.d, v: r.c, t: r.sinal < 0 ? 'd' : 'r', n: /[\p{L}\p{N}]/u.test(r.desc) ? r.desc : '', duvida: !!(r.duvida || r.falha) })),
     };
   }
 

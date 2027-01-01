@@ -67,3 +67,23 @@ test('ficheiro de dados: grava, recupera a versão anterior e não esconde uma p
   fs.writeFileSync(path.join(d, 'dados.json'), 'x'); fs.writeFileSync(path.join(d, 'dados-anterior.json'), ''); require('node:assert').throws(() => k.ler());
   fs.rmSync(d, { recursive: true });
 });
+
+test('Montepio: só a tabela conta, do mais recente para o mais antigo, com descrição vazia', async () => {
+  for (const nome of [true, false]) {
+    const r = await ler(F.montepioRecente({ nome }));
+    eq([r.banco, r.avisos], ['Banco Montepio', []]);
+    eq(r.linhas.map(l => [l.t, l.v, l.n]), [['d', 1500, 'TRF. 0000999'], ['d', 10000, ''], ['r', 2000, 'TRF. 0000998']]);
+    eq(r.saldo, { v: 98500, d: '2026-12-30' });
+  }
+});
+test('transferências só com número não se confundem umas com as outras', () => {
+  eq([L.chave('TRF. 0000999') === L.chave('TRF. 0000998'), L.chave('COMPRA 11 LIDL') === L.chave('COMPRA 22 LIDL'), L.criarAdivinho([{ d: '2026-01-01', t: 'd', c: 'casa', n: 'Sem descrição', o: '', a: 0 }])('', 'd')], [false, true, 'x']);
+});
+
+test('Millennium online: cabeçalho em duas linhas, DD/MM/AAAA e coluna Montante', async () => {
+  for (const nome of [true, false]) {
+    const r = await ler(F.bcpOnline({ nome }));
+    eq([r.banco, r.avisos], ['Millennium bcp', []]);
+    eq(r.linhas.map(l => [l.d, l.t, l.v]), [['2026-12-30', 'd', 1500], ['2026-12-30', 'd', 10000], ['2026-01-05', 'r', 110000]]);
+  }
+});

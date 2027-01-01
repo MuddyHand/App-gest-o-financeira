@@ -89,7 +89,7 @@ async function importar(ficheiros) {
       let linhas = r.linhas, revisto = false;
       if (!r.fiavel || r.banco === 'Outro banco') { linhas = await rever(f.name, r); revisto = true; if (!linhas) { erros.push(`${f.name} não foi introduzido.`); continue; } }
       const x = L.cruzar(linhas, movs, r.banco), g = novoId(), adivinha = L.criarAdivinho(movs);
-      const novos = x.novas.map((l, i) => ({ id: g + i.toString(36).padStart(3, '0'), d: l.d, od: l.d, t: l.t, v: l.v, n: l.n, o: l.n, b: r.banco, c: adivinha(l.n, l.t), a: 1, g }));
+      const novos = x.novas.map((l, i) => ({ id: g + i.toString(36).padStart(3, '0'), d: l.d, od: l.d, t: l.t, v: l.v, n: l.n || 'Sem descrição', o: l.n, b: r.banco, c: adivinha(l.n, l.t), a: 1, g }));
       const ligados = x.ligadas.map(({ linha, mov }) => ({ ...mov, od: linha.d, o: linha.n, b: r.banco }));
       const todos = [...novos, ...ligados], ids = new Set(todos.map(m => m.id));
       const proprias = new Set(L.acharProprias([...movs.filter(m => !ids.has(m.id)), ...todos]));
@@ -120,7 +120,7 @@ function rever(nome, r) {
     $('rev').innerHTML = `<p>${esc(nome)}, ${esc(r.banco)}: ${plural(r.linhas.length, 'movimento lido', 'movimentos lidos')}. Não entraram sozinhos porque:</p>
       <ul>${[...r.avisos, ...(r.banco === 'Outro banco' ? ['Não reconheci o banco.'] : [])].map(a => `<li>${esc(a)}</li>`).join('')}</ul>
       <div class="scroll"><table><thead><tr><th>Incluir</th><th>Data</th><th>Descrição</th><th>Tipo</th><th class="n">Valor</th></tr></thead><tbody>${r.linhas.map((l, i) =>
-      `<tr class="${l.duvida ? 'duv' : ''}"><td><input type="checkbox" id="r-i${i}" checked aria-label="Incluir ${esc(l.n)}"></td><td>${esc(l.d.split('-').reverse().slice(0, 2).join('/'))}</td><td>${esc(l.n)}</td>
+      `<tr class="${l.duvida ? 'duv' : ''}"><td><input type="checkbox" id="r-i${i}" checked aria-label="Incluir ${esc(l.n)}"></td><td>${esc(l.d.split('-').reverse().slice(0, 2).join('/'))}</td><td>${esc(l.n || 'Sem descrição')}</td>
       <td><select id="r-t${i}" aria-label="Tipo de ${esc(l.n)}"><option value="d">Despesa</option><option value="r"${l.t === 'r' ? ' selected' : ''}>Receita</option></select></td><td class="n">${eur(l.v)}</td></tr>`).join('')}</tbody></table></div>`;
     let aceite = null;
     $('frev').onsubmit = () => { aceite = r.linhas.map((l, i) => $('r-i' + i).checked && { ...l, t: $('r-t' + i).value }).filter(Boolean); };

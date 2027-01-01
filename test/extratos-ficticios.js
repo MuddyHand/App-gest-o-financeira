@@ -59,4 +59,19 @@ function bcp({ errado = false } = {}) {
       { y: 105, cols: [[120, 'SALDO INICIAL'], [550, '55 000.00', 1]] }, ...linhasDe(118, l.slice(0, 3)), { y: 170, cols: [[120, 'A TRANSPORTAR'], [550, 'x']] }],
     [...cab(80), ...linhasDe(118, l.slice(3)), { y: 160, cols: [[120, 'SALDO FINAL'], [550, bcpV(s), 1]] }]]);
 }
-module.exports = { cgd, montepio, bcp, pdf, MOV_CGD };
+// Como o Montepio mostra online: mais recente primeiro, uma descrição vazia e texto com datas e valores fora da tabela
+function montepioRecente({ nome = true } = {}) {
+  const l = [['2026-12-30', 'TRF. 0000999', -1500, 98500], ['2026-12-30', '', -10000, 100000], ['2026-12-29', 'TRF. 0000998', 2000, 110000]]
+    .map(([d, n, v, s]) => [[40, d], [172, d], [275, n || ' '], [520, pt(v), 1], [580, pt(s), 1]]);
+  return pdf([[{ y: 30, cols: [[40, nome ? 'Banco Montepio' : 'Consulta']] }, { y: 45, cols: [[40, '2026-12-31 Saldo anterior do cartao'], [520, '777,00', 1]] }, { y: 60, cols: [[40, '2026-12-31'], [275, 'Limite de credito'], [520, '5.000,00', 1]] },
+    { y: 95, cols: [[40, 'Data Mov.'], [172, 'Data Valor'], [300, 'Descrição'], [520, 'Importância', 1], [580, 'Saldo Cont.', 1]] }, ...linhasDe(110, l),
+    { y: 300, cols: [[200, '2026-12-31 Total de juros'], [520, '12,00', 1]] }]]);
+}
+// Movimentos online do Millennium: cabeçalho em duas linhas, mais recente primeiro
+function bcpOnline({ nome = true } = {}) {
+  const l = [['30/12/2026', 'COMPRA 999 LIDL PORTO', -1500, 98500], ['30/12/2026', '', -10000, 100000], ['05/01/2026', 'TRF DE EXEMPLO', 110000, 110000]]
+    .map(([d, n, v, s]) => [[20, d], [125, d], [195, n || '-'], [500, pt(v), 1], [560, pt(s), 1]]);
+  return pdf([[{ y: 30, cols: [[20, nome ? 'Millennium bcp' : 'Movimentos']] }, { y: 90, cols: [[20, 'Data de']] }, { y: 95, cols: [[125, 'Data valor'], [195, 'Descrição'], [500, 'Montante', 1], [560, 'Saldo', 1]] }, { y: 100, cols: [[20, 'lançamento']] },
+    ...linhasDe(115, l)]]);
+}
+module.exports = { bcpOnline, montepioRecente, cgd, montepio, bcp, pdf, MOV_CGD };

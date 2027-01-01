@@ -34,7 +34,12 @@
 
   const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
   // Mesmo comerciante em dias diferentes dá a mesma chave: fora números, datas e pontuação
-  const chave = s => norm(s).split(/\s+/).filter(w => !/\d/.test(w)).join(' ').replace(/[^A-Z&]+/g, ' ').trim() || norm(s).trim();
+  // Se só sobrar o género ("TRF. 0000351"), mantém o número: senão todas as transferências seriam iguais
+  const GENERICAS = /\b(TRF|TRANSF|TRANSFERENCIA|TR|MB|MBWAY|WAY|PAGAMENTO|PAG|PAGTO|COMPRA|COMPRAS|DEB|DEBITO|CRED|CREDITO|DIRETO|DIRECTO|DD|SEPA|IMEDIATA|CONTA|CARTAO|SERV|SERVICOS|ENTIDADE|REF|REFERENCIA|DE|DO|DA|PARA|P|A|O)\b/g;
+  const chave = s => {
+    const k = norm(s).split(/\s+/).filter(w => !/\d/.test(w)).join(' ').replace(/[^A-Z&]+/g, ' ').trim();
+    return k.replace(GENERICAS, '').trim() ? k : norm(s).replace(/\s+/g, ' ').trim();
+  };
 
   function lerValor(txt) {
     let s = String(txt).replace(/[€\s\u00a0]/g, '');
