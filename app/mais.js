@@ -1,0 +1,221 @@
+/* Objetivos, Tendências e Investimentos, mais os saldos por banco e os alertas do Resumo.
+   Recebe de app.js os dados atuais (c.movs, c.cats…) e as funções comuns. */
+globalThis.criarMais = c => {
+  const L = globalThis.Logica, P = globalThis.Planos, I = globalThis.Icones, $ = id => document.getElementById(id), { esc, eur, campoEur, plural, nomeMes, dataF, dataCurta, op, avisar, aplicar, novoId, desenhar, nomeCat } = c;
+  const agora = () => L.iso(new Date()).slice(0, 7), lista = (doc, campo) => Object.entries(c.docs[doc]?.[campo] || {}).filter(([, v]) => v).map(([id, v]) => ({ ...v, id }));
+  const mesCurto = m => dataF(m + '-01', { month: 'short' }).replace('.', ''), sinal = v => (v > 0 ? '+' : v < 0 ? '−' : '') + eur(Math.abs(v));
+  const barra = (parte, mau, nome) => `<div class="barra" role="img" aria-label="${esc(nome)}"><i class="${mau ? 'mau' : ''}" style="width:${Math.max(0, Math.min(1, parte)) * 100}%"></i></div>`;
+  let cacheDe = null, cache = null; const rm = () => { if (cacheDe !== c.movs) { cacheDe = c.movs; cache = P.porMes(c.movs); } return cache; };
+  const grupos = () => { const g = c.docs.grupos?.g || {}; return [...Object.entries(P.GRUPOS).map(([id, nome]) => ({ id, nome: g[id]?.nome || nome, fixo: 1 })), ...Object.entries(g).filter(([id, v]) => v && !P.GRUPOS[id]).map(([id, v]) => ({ id, nome: v.nome }))]; };
+  const grupoDe = id => c.cats.find(x => x.id === id)?.gr || '', obrigatoria = id => !!c.cats.find(x => x.id === id)?.ob, nomeGrupo = id => grupos().find(g => g.id === id)?.nome || 'Sem grupo';
+  const orcAnual = () => c.docs.cats?.c?._total?.oa || 0;
+
+  /* Um só diálogo para todos os formulários deste ficheiro. guardar() devolve o texto de um erro, ou nada se ficou guardado. */
+  function formulario({ titulo, campos, botao = 'Guardar', apagar, guardar }) {
+    const d = $('dmais'); d.innerHTML = `<form method="dialog" novalidate><h2 id="dmais-t">${esc(titulo)}</h2>${campos}<p class="erro" role="alert"></p><div class="botoes">${apagar ? `<button type="button" class="perigo" data-x="apagar">${esc(apagar.nome)}</button>` : ''}<span></span><button type="button" class="leve" data-x="fechar">Cancelar</button><button class="forte">${botao}</button></div></form>`;
+    const f = d.firstChild, erro = t => f.querySelector('.erro:last-of-type').textContent = t; let ocupado = false;
+    const correr = async g => { if (ocupado) return; ocupado = true; erro(''); try { const e = await g(); if (e) erro(e); else d.close(); } finally { ocupado = false; } };
+    f.onsubmit = e => { e.preventDefault(); correr(guardar); }; f.onclick = e => { const x = e.target.dataset.x; if (x === 'fechar') d.close(); else if (x === 'apagar') correr(apagar.fazer); };
+    if (!d.open) d.showModal(); return f;
+  }
+  const falhou = 'Não consegui guardar. Tenta outra vez.', gravar = async (mud, txt) => await aplicar(mud, txt) ? '' : falhou;
+  const valorOuZero = id => { const t = $(id).value.trim(); return t ? L.lerValor(t) : 0; }, MAU = 'Escreve um número, por exemplo 1200.';
+  function pedirValor(titulo, nota, atual, guardar) {
+    formulario({ titulo, campos: `<label>Valor em euros<input id="k-v" class="valor" inputmode="decimal" autocomplete="off" value="${atual ? campoEur(atual) : ''}"></label><p class="nota">${nota}</p>`, guardar: async () => { const v = valorOuZero('k-v'); return v === null ? MAU : guardar(v); } }); $('k-v').focus();
+  }
+
+  // ---------- Saldo por banco ----------
+  const osSaldos = () => P.saldos(c.imports, lista('saldos', 's'), c.movs);
+  function saldos() {
+    const v = osSaldos(); if (!v.length) return ''; const com = v.filter(x => x.v !== null);
+    return `<section id="saldos"><div class="cab"><h2>Saldo por banco</h2>${com.length > 1 ? `<b class="val">${eur(com.reduce((a, x) => a + x.v, 0))}</b>` : ''}</div><div class="bancos">${v.map(x => `<button type="button" data-saldo="${esc(x.b)}"><span>${esc(x.b)}</span><b class="val">${x.v === null ? 'Indicar saldo' : eur(x.v)}</b><small>${x.v === null ? 'O extrato não trouxe um saldo confirmado' : `${x.de === 'mao' ? 'indicado por ti em' : 'do extrato de'} ${esc(dataCurta(x.d))}${x.depois ? `, mais ${plural(x.depois, 'movimento', 'movimentos')} até ${esc(dataF(x.ate, { day: 'numeric', month: 'short' }))}` : ''}`}</small></button>`).join('')}</div></section>`;
+  }
+  function abrirSaldo(b) {
+    const x = osSaldos().find(y => y.b === b), mao = lista('saldos', 's').find(y => y.b === b);
+    formulario({
+      titulo: `Saldo: ${b}`, apagar: mao && { nome: 'Usar o do extrato', fazer: () => gravar([['saldos', 's', mao.id, null]], 'A usar o saldo do extrato.') },
+      campos: `<p class="nota">O saldo contabilístico vem do último extrato que inseriste. Se o banco já mostra outro valor, escreve-o aqui. Um extrato mais recente volta a ter prioridade.</p><label>Saldo em euros<input id="k-v" class="valor" inputmode="decimal" autocomplete="off" value="${x?.v != null ? campoEur(x.v) : ''}"></label><label>No fim do dia<input id="k-d" type="date" value="${L.iso(new Date())}"></label>`,
+      guardar: async () => {
+        const t = $('k-v').value.trim(), neg = /^[-−]/.test(t), v = L.lerValor(t.replace(/^[-−]/, '')), d = $('k-d').value; if (v === null) return MAU; if (!L.valida(d) || d > L.iso(new Date())) return 'Escolhe uma data até hoje.';
+        return gravar([['saldos', 's', mao?.id || novoId(), { b, v: neg ? -v : v, d }]], 'Saldo guardado.');
+      },
+    });
+  }
+
+  // ---------- Alertas ----------
+  const nomeAlvo = a => a.alvo === 't' ? 'Todas as despesas' : a.alvo[0] === 'g' ? `Grupo ${nomeGrupo(a.alvo.slice(2))}` : nomeCat(a.alvo.slice(2));
+  const pct = v => (v / 100).toLocaleString('pt-PT', { maximumFractionDigits: 2 }) + ' %';
+  const regra = a => a.u === 'e' ? '' : a.u === 'r' ? `${pct(a.v)} do rendimento ${a.p === 'm' ? 'mensal' : 'anual'}` : `${pct(a.v)} do orçamento anual`;
+  const avaliados = () => lista('alertas', 'a').map(a => P.avaliar(a, rm(), c.mes, { orcAnual: orcAnual(), grupoDe })).sort((a, b) => b.parte - a.parte);
+  const quando = a => a.p === 'm' ? nomeMes(c.mes) : c.mes.slice(0, 4);
+  function avisos() {
+    const v = avaliados().filter(a => a.estado === 'passou' || a.estado === 'perto'); if (!v.length) return '';
+    return `<div class="chamada alertas" role="status"><div>${v.slice(0, 4).map(a => `<p><b>${esc(nomeAlvo(a))}</b>: ${eur(a.gasto)} em ${esc(quando(a))}, ${a.estado === 'passou' ? `<span class="mau">${eur(a.gasto - a.limite)} acima do alerta</span>` : `${Math.round(a.parte * 100)} % do alerta`} de ${eur(a.limite)}.</p>`).join('')}${v.length > 4 ? `<p>E mais ${v.length - 4}.</p>` : ''}</div><button type="button" data-para="objetivos">Ver alertas</button></div>`;
+  }
+  function abrirAlerta(a) {
+    const f = formulario({
+      titulo: a ? 'Editar alerta' : 'Novo alerta', apagar: a && { nome: 'Apagar', fazer: () => gravar([['alertas', 'a', a.id, null]], 'Alerta apagado.') },
+      campos: `<label>Despesas de<select id="k-alvo">${op('t', 'Todas as despesas', a?.alvo)}<optgroup label="Grupos">${grupos().map(g => op('g:' + g.id, g.nome, a?.alvo)).join('')}</optgroup><optgroup label="Categorias">${c.cats.filter(x => x.t === 'd' && !x.o).map(x => op('c:' + x.id, x.nome, a?.alvo)).join('')}</optgroup></select></label>
+        <div class="dois"><label>Período<select id="k-p">${op('m', 'Por mês', a?.p)}${op('a', 'Por ano', a?.p)}</select></label><label>Limite em<select id="k-u">${op('e', 'Euros', a?.u)}${op('r', '% do rendimento', a?.u)}${op('o', '% do orçamento anual', a?.u)}</select></label></div>
+        <label><span id="k-nome"></span><input id="k-v" class="valor" inputmode="decimal" autocomplete="off" value="${a ? campoEur(a.v) : ''}"></label><p class="nota" id="k-ex"></p>`,
+      guardar: async () => {
+        const v = L.lerValor($('k-v').value); if (!v) return 'Escreve um valor maior do que zero.'; if ($('k-u').value !== 'e' && v > 100000) return 'A percentagem é demasiado alta.';
+        if ($('k-u').value === 'o' && !orcAnual()) return 'Define primeiro o orçamento anual, na secção Alertas.';
+        return gravar([['alertas', 'a', a?.id || novoId(), { alvo: $('k-alvo').value, p: $('k-p').value, u: $('k-u').value, v }]], 'Alerta guardado.');
+      },
+    });
+    const ver = () => {
+      const u = $('k-u').value, p = $('k-p').value, v = L.lerValor($('k-v').value || '0'), lim = v && u !== 'e' ? P.limiteAlerta({ p, u, v }, rm(), c.mes, orcAnual()) : 0;
+      $('k-nome').textContent = u === 'e' ? 'Valor em euros' : 'Percentagem';
+      $('k-ex').textContent = (u === 'r' ? `O rendimento é a média das entradas dos três meses anteriores${p === 'a' ? ', vezes 12' : ''}.` : u === 'o' ? orcAnual() ? `O teu orçamento anual é ${eur(orcAnual())}.` : 'Ainda não definiste um orçamento anual.' : 'A app avisa quando chegares a 80 % e quando passares.') + (lim ? ` Agora dá ${eur(lim)} por ${p === 'a' ? 'ano' : 'mês'}.` : '');
+    };
+    f.oninput = ver; ver();
+  }
+  function cartaoAlertas() {
+    const v = avaliados();
+    return `<section class="cartao" id="alertas"><div class="cab"><h2>Alertas de despesas</h2><div class="acoes"><button type="button" class="link" data-orcanual>${orcAnual() ? `Orçamento anual: ${eur(orcAnual())}` : 'Definir orçamento anual'}</button><button type="button" class="forte" data-novoalerta>Novo alerta</button></div></div>
+      ${v.length ? v.map(a => `<button type="button" class="medida" data-alerta="${esc(a.id)}"><span class="cab"><b>${esc(nomeAlvo(a))}</b><span class="val ${a.estado === 'passou' ? 'mau' : ''}">${eur(a.gasto)}${a.limite === null ? '' : ` de ${eur(a.limite)}`}</span></span>${barra(a.parte, a.estado === 'passou', `${Math.round(a.parte * 100)} % do limite`)}<small>${esc(quando(a))}${regra(a) ? ' · ' + esc(regra(a)) : ''}${a.estado === 'passou' ? ' · Passou o limite' : a.estado === 'perto' ? ' · Perto do limite' : a.estado === 'sem' ? a.u === 'o' ? ' · Falta definir o orçamento anual' : ' · Ainda sem rendimento registado' : ''}</small></button>`).join('') : '<p class="nota">Escolhe uma categoria ou um grupo e um limite por mês ou por ano, em euros ou em percentagem. O aviso aparece no Resumo.</p>'}</section>`;
+  }
+
+  // ---------- Objetivos de poupança ----------
+  let anoObj = new Date().getFullYear();
+  const obj = id => c.docs.objs?.o?.[id] || null;
+  function objetivos() {
+    const ano = anoObj, m = obj('m')?.v || 0, x = rm()[c.mes], poup = x ? x.rec - x.des : 0, a = obj('a' + ano), r = rm();
+    let anual = `<p class="nota">Diz quanto queres poupar em ${ano} e a app sugere quanto pôr de lado em cada mês, a partir do que costuma sobrar.</p>`;
+    if (a?.v) {
+      const d = P.distribuir({ alvo: a.v, ano, rm: r, agora: agora(), fixos: a.fx || {} }), resto = d.meses.filter(y => !y.passado);
+      const conta = resto.length && d.esperado !== null && d.falta ? d.esperado >= d.falta ? `Costuma sobrar o suficiente: cerca de ${eur(d.esperado)} nos meses que faltam.` : `${d.esperado ? `Costuma sobrar cerca de ${eur(d.esperado)} nos meses que faltam.` : 'Pelos meses anteriores, não costuma sobrar dinheiro.'} Para chegares lá, tens de poupar mais ${eur(Math.round((d.falta - d.esperado) / resto.length))} por mês. Vê as sugestões em Tendências.` : '';
+      anual = `<div class="cab"><span><b class="grande">${eur(d.poupado)}</b> <span class="nota">poupados nos meses terminados, de ${eur(a.v)}</span></span><span class="nota">${d.falta ? `Faltam ${eur(d.falta)}` : 'Objetivo atingido'}</span></div>${barra(d.poupado / a.v, false, `${Math.round(d.poupado / a.v * 100)} % do objetivo`)}${conta ? `<p>${conta}</p>` : ''}${d.porRepartir ? `<p class="mau">Com os valores que fixaste ficam por distribuir ${eur(d.porRepartir)}.</p>` : ''}
+        <div class="scroll"><table><thead><tr><th>Mês</th><th class="n">Poupado</th><th class="n">Costuma sobrar</th><th class="n">Sugestão, em euros</th></tr></thead><tbody>${d.meses.map(y => `<tr><td>${esc(dataF(y.m + '-01', { month: 'long' }))}</td><td class="n ${y.real < 0 ? 'mau' : ''}">${y.real === null ? y.passado ? 'sem dados' : '' : eur(y.real)}</td><td class="n">${y.passado || y.esperado === null ? '' : eur(y.esperado)}</td><td class="n">${y.passado ? '' : `<input class="fixo" data-fixo="${y.mm}" inputmode="decimal" autocomplete="off" aria-label="Poupança para ${esc(nomeMes(y.m))}" value="${y.fixo === null ? '' : campoEur(y.fixo)}" placeholder="${campoEur(y.plano)}">`}</td></tr>`).join('')}</tbody></table></div>${resto.length ? '<p class="nota">A sugestão dá mais peso aos meses em que costuma sobrar mais. Escreve um valor para o fixares e a app redistribui o resto; apaga-o para voltar à sugestão.</p>' : ''}`;
+    }
+    return `<div class="larg corpo">${c.avisoExemplo()}<div class="cab"><div><h1>Objetivos</h1><p class="nota">Poupança é o que entra menos o que sai, sem contar transferências entre as tuas contas.</p></div></div>
+      <section class="cartao" id="objmes"><div class="cab"><h2>Poupança mensal</h2>${c.navMes()}<button type="button" class="link" data-objmes>${m ? 'Mudar objetivo' : 'Definir objetivo'}</button></div>${m ? `<div class="cab"><span><b class="grande ${poup < 0 ? 'mau' : ''}">${eur(poup)}</b> <span class="nota">em ${esc(nomeMes(c.mes))}, de ${eur(m)}</span></span><span class="nota">${poup >= m ? 'Objetivo atingido' : `Faltam ${eur(m - poup)}`}</span></div>${barra(poup / m, false, `${Math.round(Math.max(0, poup) / m * 100)} % do objetivo`)}` : '<p class="nota">O mesmo valor para todos os meses.</p>'}</section>
+      <section class="cartao" id="objano"><div class="cab"><div class="mes"><h2>Poupança em ${ano}</h2><button type="button" data-anoobj="-1" aria-label="Ano anterior">‹</button><button type="button" data-anoobj="1" aria-label="Ano seguinte">›</button></div><button type="button" class="link" data-objano>${a?.v ? 'Mudar objetivo' : 'Definir objetivo'}</button></div>${anual}</section>${cartaoAlertas()}</div>`;
+  }
+
+  // ---------- Tendências ----------
+  const vista = { por: 'cat', n: 12, sel: '' };
+  function tendencias() {
+    const cab = `${c.avisoExemplo()}<div><h1>Tendências</h1><p class="nota">Só conta meses já terminados.</p></div>`, porG = vista.por === 'grupo', t = P.tendencias(rm(), agora(), porG ? id => grupoDe(id) || '_' : id => id, vista.n);
+    if (t.meses.length < 2 || !t.linhas.length) return `<div class="larg corpo">${cab}<section class="cartao"><p class="nota">Preciso de despesas em pelo menos dois meses terminados para mostrar tendências.</p></section></div>`;
+    const nome = id => porG ? nomeGrupo(id) : nomeCat(id), s = t.linhas.find(l => l.id === vista.sel) || t.linhas[0], max = Math.max(1, ...s.vs);
+    const muda = l => l.dif === null ? '<small>Poucos meses para comparar</small>' : Math.abs(l.dif) < 100 ? '<small>Estável</small>' : `<small class="${l.dif > 0 ? 'mau' : 'bom'}">${l.dif > 0 ? '▲' : '▼'} ${eur(Math.abs(l.dif))} por mês${l.pct === null ? '' : ` (${l.pct > 0 ? '+' : '−'}${Math.abs(l.pct)} %)`}</small>`;
+    return `<div class="larg corpo">${cab}<div class="filtrar"><select id="tp" aria-label="Agrupar">${op('cat', 'Por categoria', vista.por)}${op('grupo', 'Por grupo', vista.por)}</select><select id="tn" aria-label="Meses">${[6, 12, 24].map(n => op(String(n), `Últimos ${n} meses`, String(vista.n))).join('')}</select></div>
+      <section class="cartao" id="tgraf"><div class="cab"><h2>${esc(nome(s.id))}</h2><p class="nota">Média de ${eur(s.media)} por mês</p></div><div class="graf um" role="img" aria-label="${esc(nome(s.id))}: ${t.meses.map((m, i) => `${nomeMes(m)} ${eur(s.vs[i])}`).join(', ')}">${t.meses.map((m, i) => `<div class="col"><i class="des" style="height:${s.vs[i] / max * 100}%"></i><span class="dica">${esc(nomeMes(m))}<br>${eur(s.vs[i])}</span></div>`).join('')}<hr style="bottom:${s.media / max * 100}%"></div><div class="eixo" aria-hidden="true">${t.meses.map((m, i) => `<span>${t.meses.length > 12 && i % 3 ? '' : mesCurto(m)}</span>`).join('')}</div>
+        <details><summary>Ver em tabela</summary><table><tbody>${t.meses.map((m, i) => `<tr><td>${esc(nomeMes(m))}</td><td class="n">${eur(s.vs[i])}</td></tr>`).join('')}</tbody></table></details></section>
+      <section class="cartao" id="tlista"><h2>${porG ? 'Grupos' : 'Categorias'}</h2><p class="nota">A variação compara a média dos últimos meses com a dos anteriores.</p><div class="linhas">${t.linhas.map(l => `<button type="button" data-tend="${esc(l.id)}" aria-pressed="${l === s}">${porG ? I.categoria(c.cats.find(x => x.gr === l.id)?.id || '_') : I.categoria(l.id)}<b>${esc(nome(l.id))}${!porG && obrigatoria(l.id) ? ' <small class="etiq">Obrigatória</small>' : ''}</b><span class="val">${eur(l.recente)}</span>${muda(l)}</button>`).join('')}</div></section>${estrategias(t)}</div>`;
+  }
+  function estrategias() {
+    const v = P.estrategias(c.movs, rm(), agora(), obrigatoria), ms = P.completos(rm(), agora()).slice(-3), t = ms.map(m => rm()[m]), des = t.reduce((a, x) => a + x.des, 0), ob = t.reduce((a, x) => a + Object.entries(x.cats).reduce((b, [id, y]) => b + (obrigatoria(id) ? y : 0), 0), 0);
+    const tot = v.reduce((a, x) => a + x.p, 0), sobra = Math.round(t.reduce((a, x) => a + x.rec - x.des, 0) / (t.length || 1)), ano = +agora().slice(0, 4), a = obj('a' + ano), d = a?.v && P.distribuir({ alvo: a.v, ano, rm: rm(), agora: agora(), fixos: a.fx || {} }), meta = Math.max(obj('m')?.v || 0, d ? Math.round(d.falta / d.meses.filter(x => !x.passado).length) : 0);
+    const txt = x => x.tipo === 'subiu' ? [`${nomeCat(x.c)} subiu`, `Passou de ${eur(x.de)} para ${eur(x.para)} por mês. Voltar ao que era poupa ${eur(x.p)} por mês.`]
+      : x.tipo === 'corte' ? [`Gastar menos 10 % em ${nomeCat(x.c)}`, `Gastas ${eur(x.para)} por mês. Menos 10 % são ${eur(x.p)} por mês, ou ${eur(x.p * 12)} por ano.`]
+      : x.tipo === 'regulares' ? ['Pagamentos que se repetem', `${x.itens.map(i => `${i.n} (${eur(i.v)})`).join(', ')}. Ao todo são cerca de ${eur(x.ano)} por ano. Vê se ainda usas todos.`]
+      : [`Muitas compras pequenas em ${nomeCat(x.c)}`, `Cerca de ${x.q} por mês até 10 €, num total de ${eur(x.mes)} por mês.`];
+    return `<section class="cartao" id="estrategias"><div class="cab"><h2>Onde podes poupar</h2>${tot ? `<span class="nota">Até ${eur(tot)} por mês</span>` : ''}</div>${meta ? `<p>${sobra >= meta ? `Nos últimos meses sobraram cerca de ${eur(sobra)} por mês, o que chega para o teu objetivo de ${eur(meta)}.` : `Para o teu objetivo de ${eur(meta)} por mês faltam ${eur(meta - sobra)}. ${tot >= meta - sobra ? 'As sugestões abaixo chegam para isso.' : tot ? `As sugestões abaixo somam ${eur(tot)}.` : ''}`}</p>` : ''}
+      ${v.length ? v.map(x => { const [a1, b1] = txt(x); return `<div class="medida">${x.c ? I.categoria(x.c) : I.categoria('lazer')}<div><b>${esc(a1)}</b><p class="nota">${esc(b1)}</p></div></div>`; }).join('') : '<p class="nota">Não encontrei nada a apontar nas despesas que podes cortar.</p>'}
+      <p class="nota">As despesas obrigatórias (${esc(c.cats.filter(x => x.t === 'd' && x.ob).map(x => x.nome).join(', ') || 'nenhuma')}) são ${des ? Math.round(ob / des * 100) : 0} % do que gastas e ficam fora das sugestões. Mudas isto em Categorias. As contas são feitas neste computador.</p></section>`;
+  }
+
+  // ---------- Investimentos: preços e câmbios escritos à mão ----------
+  const posicoes = () => lista('inv', 'p'), cambios = () => c.docs.inv?.f || {}, hoje = () => L.iso(new Date()), dec = v => String(v).replace('.', ',');
+  const preco = (v, cur) => v.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 6, useGrouping: 'always' }) + ' ' + cur, quant = q => (q / 1e6).toLocaleString('pt-PT', { maximumFractionDigits: 6, useGrouping: 'always' });
+  const lerMoeda = t => { const m = t.trim(), r = m === 'GBp' ? 'GBX' : m.toUpperCase(); return /^[A-Z]{3}$/.test(r) ? r : null; };
+  const estrangeiras = () => [...new Set(posicoes().map(p => P.moeda(p.cur)))].filter(m => m !== 'EUR').sort();
+  const ANTIGO = 35, velho = d => L.diaNum(hoje()) - L.diaNum(d) > ANTIGO;
+  function investimentos() {
+    const ps = posicoes().map(p => ({ ...p, x: P.valor(p, cambios()) })), com = ps.filter(p => p.x.v !== null), tot = com.reduce((a, p) => a + p.x.v, 0), ci = com.filter(p => p.x.base), g = ci.reduce((a, p) => a + p.x.ganho, 0), inv = ci.reduce((a, p) => a + p.x.base, 0), cors = [...new Set(ps.map(p => p.cor))].sort((a, b) => a.localeCompare(b, 'pt'));
+    const datas = [...com.map(p => p.pd), ...com.map(p => p.x.dc).filter(Boolean)].sort(), falta = [...new Set(ps.filter(p => p.x.v === null).map(p => p.x.moeda))];
+    const gp = (v, base) => `<span class="${v < 0 ? 'mau' : 'bom'}">${sinal(v)} (${v < 0 ? '−' : '+'}${Math.abs(Math.round(v / base * 1000) / 10).toLocaleString('pt-PT')} %)</span>`;
+    return `<div class="larg corpo">${c.avisoExemplo()}<div class="cab"><div><h1>Investimentos</h1><p class="nota">Os preços e os câmbios são escritos por ti. A app não usa a internet.</p></div><div class="acoes">${ps.length ? '<button type="button" data-precos>Atualizar preços</button>' : ''}<button type="button" class="forte" data-novoinv>Adicionar título</button></div></div>
+      ${ps.length ? `<section class="cartao" id="invtot"><p class="nota">Valor total</p><b class="total">${eur(tot)}</b>${inv ? `<p>${gp(g, inv)} <span class="nota">face ao que investiste${ci.length < com.length ? ', nos títulos em que o indicaste' : ''}</span></p>` : ''}${datas.length ? `<p class="nota">${datas[0] === datas.at(-1) ? `Valores de ${esc(dataCurta(datas[0]))}.` : `Valores atualizados entre ${esc(dataCurta(datas[0]))} e ${esc(dataCurta(datas.at(-1)))}.`}</p>` : ''}${falta.length ? `<p class="mau">Falta o câmbio de ${esc(falta.join(', '))}. ${plural(ps.length - com.length, 'título ainda não conta', 'títulos ainda não contam')} para o total.</p>` : ''}</section>
+      ${com.length ? `<section class="cartao" id="calor"><div class="cab"><h2>Mapa de calor</h2><div class="escala" aria-hidden="true">${[[-20, '−10 %'], [-5, ''], [-2, ''], [0, '0 %'], [2, ''], [5, ''], [20, '+10 %']].map(([x, t]) => `<span><i style="background:${tom(x)}"></i>${t}</span>`).join('')}</div></div><div id="mapa"></div><p class="nota">O tamanho é o valor em euros. A cor é o ganho ou a perda desde a compra.${ci.length < com.length ? ' Em cinzento sem percentagem: falta indicar quanto investiste ou o preço de compra.' : ''}</p></section>` : ''}
+      ${cors.map(k => { const v = ps.filter(p => p.cor === k); return `<section class="cartao"><div class="cab"><h2>${esc(k)}</h2><b class="val">${eur(v.reduce((a, p) => a + (p.x.v || 0), 0))}</b></div><div>${v.map(p => `<div class="mov"><button type="button" data-inv="${esc(p.id)}">${I.categoria('juros')}<span class="d">${esc(p.n)}</span><span class="val">${p.x.v === null ? 'Falta o câmbio' : eur(p.x.v)}</span><small>${quant(p.q)} × ${esc(preco(p.pm, p.cur))} · preço de <span class="${velho(p.pd) ? 'mau' : ''}">${esc(dataCurta(p.pd))}</span>${p.x.ganho != null ? ` · ${gp(p.x.ganho, p.x.base)}` : ''}</small></button></div>`).join('')}</div></section>`; }).join('')}
+      ${estrangeiras().length ? `<section class="cartao" id="cambios"><div class="cab"><h2>Câmbios</h2><button type="button" class="link" data-precos>Atualizar</button></div><table><tbody>${estrangeiras().map(m => `<tr><td>1 EUR</td><td class="n">${cambios()[m] ? `${esc(preco(cambios()[m].p, m))}` : `${esc(m)}: por indicar`}</td><td class="n">${cambios()[m] ? esc(dataCurta(cambios()[m].d)) : ''}</td></tr>`).join('')}</tbody></table></section>` : ''}` : '<section class="cartao"><p class="nota">Diz que ETF ou ações tens, quantas unidades, a que preço e em que corretora. Podes ter o mesmo título em várias corretoras, em Portugal ou no estrangeiro, e em qualquer moeda.</p></section>'}</div>`;
+  }
+  // Cor por escalões, com a percentagem sempre escrita. Todos os tons têm contraste suficiente com texto branco.
+  function tom(pct) { if (pct === null || Math.abs(pct) < 1) return '#4a5060'; const k = Math.abs(pct) < 3 ? 0 : Math.abs(pct) < 10 ? 1 : 2; return (pct > 0 ? ['#22503b', '#14663f', '#0b7d48'] : ['#64282d', '#932b32', '#c92a35'])[k]; }
+  function desenharMapa() {
+    const el = $('mapa'); if (!el) return; const W = el.clientWidth, H = el.clientHeight, tits = new Map(); if (!W) return;
+    for (const p of posicoes()) { const x = P.valor(p, cambios()); if (!x.v) continue; const k = p.n + '|' + p.cur, t = tits.get(k) || { id: p.id, n: p.n, cod: '', set: '', v: 0, comBase: 0, base: 0 }; t.v += x.v; t.cod ||= p.cod || ''; t.set ||= p.set || ''; if (x.base) { t.base += x.base; t.comBase += x.v; } tits.set(k, t); }
+    const ts = [...tits.values()].map(t => ({ ...t, pct: t.base ? (t.comBase - t.base) / t.base * 100 : null })), sets = new Map(); for (const t of ts) { const k = t.set || 'Outros'; sets.set(k, [...(sets.get(k) || []), t]); }
+    const bloco = t => {
+      const nome = t.cod || t.n, pc = t.pct === null ? '' : `${t.pct < 0 ? '−' : '+'}${Math.abs(t.pct).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`, w = t.w - 2, h = t.h - 2, larg = Math.max(nome.length * 0.62, pc.length * 0.42, 1), fs = Math.min(34, (w - 12) / larg, h / 2.6), cabe = fs >= 11, fn = cabe ? fs : Math.min(13, h / 2.8), ver = cabe || (w > 64 && h > 36), txt = `${t.n}: ${eur(t.v)}${pc ? ', ' + pc : ''}`;
+      return `<button type="button" data-inv="${esc(t.id)}" title="${esc(txt)}" aria-label="${esc(txt)}" style="left:${t.x}px;top:${t.y}px;width:${Math.max(1, w)}px;height:${Math.max(1, h)}px;background:${tom(t.pct)}">${ver ? `<b style="font-size:${fn}px">${esc(nome)}</b>${pc ? `<span style="font-size:${Math.max(11, fn * 0.66)}px">${pc}</span>` : ''}` : ''}</button>`;
+    };
+    const agrupar = sets.size > 1, CAB = 24;
+    el.innerHTML = !agrupar ? P.mapa(ts, W, H).map(bloco).join('') : P.mapa([...sets].map(([nome, l]) => ({ nome, l, v: l.reduce((a, t) => a + t.v, 0) })), W, H).map(g => { const c = g.h > 60 && g.w > 50 ? CAB : 0; return (c ? `<span class="setor" style="left:${g.x}px;top:${g.y}px;width:${g.w - 6}px">${esc(g.nome)}</span>` : '') + P.mapa(g.l, g.w - 4, g.h - c - 4).map(t => bloco({ ...t, x: t.x + g.x, y: t.y + g.y + c })).join(''); }).join('');
+  }
+  const obsMapa = new ResizeObserver(desenharMapa);
+  // Todos os preços e câmbios num só sítio. O mesmo título em várias corretoras aparece uma vez.
+  function abrirPrecos() {
+    const tits = new Map(); for (const p of posicoes()) { const k = p.n + '|' + p.cur; tits.set(k, [...(tits.get(k) || []), p]); }
+    const ts = [...tits.values()].sort((a, b) => a[0].n.localeCompare(b[0].n, 'pt')), ms = estrangeiras();
+    formulario({
+      titulo: 'Atualizar preços', campos: `<label>Valores do dia<input id="k-d" type="date" value="${hoje()}"></label>${ts.map((v, i) => `<label>${esc(v[0].n)}, em ${esc(v[0].cur)}<input id="k-t${i}" inputmode="decimal" autocomplete="off" placeholder="${dec(v[0].pm)}"></label>`).join('')}${ms.map((m, i) => `<label>1 EUR em ${esc(m)}<input id="k-f${i}" inputmode="decimal" autocomplete="off" placeholder="${cambios()[m] ? dec(cambios()[m].p) : ''}"></label>`).join('')}<p class="nota">Preenche só os que queres mudar. Os outros ficam com o valor e a data que tinham.</p>`,
+      guardar: async () => {
+        const d = $('k-d').value, mud = []; if (!L.valida(d) || d > hoje()) return 'Escolhe uma data até hoje.';
+        for (const [i, v] of ts.entries()) { const t = $('k-t' + i).value.trim(); if (!t) continue; const x = P.lerPreco(t); if (!x) return `O preço de ${v[0].n} não é um número.`; for (const p of v) mud.push(['inv', 'p', p.id, { pm: x, pd: d }]); }
+        for (const [i, m] of ms.entries()) { const t = $('k-f' + i).value.trim(); if (!t) continue; const x = P.lerPreco(t); if (!x) return `O câmbio de ${m} não é um número.`; mud.push(['inv', 'f', m, { p: x, d }]); }
+        return mud.length ? gravar(mud, 'Preços atualizados.') : 'Escreve pelo menos um valor.';
+      },
+    }); $('k-t0')?.focus();
+  }
+  function abrirInv(p) {
+    const cors = [...new Set(posicoes().map(x => x.cor))];
+    const f = formulario({
+      titulo: p ? 'Editar título' : 'Adicionar título', apagar: p && { nome: 'Apagar', fazer: () => gravar([['inv', 'p', p.id, null]], 'Título apagado.') },
+      campos: `<label>ETF ou ação<input id="k-n" autocomplete="off" maxlength="120" value="${esc(p?.n || '')}"></label>
+        <div class="dois"><label>Código (opcional)<input id="k-cod" autocomplete="off" maxlength="10" value="${esc(p?.cod || '')}"></label><label>Setor (opcional)<input id="k-set" autocomplete="off" maxlength="30" list="k-sets" value="${esc(p?.set || '')}"><datalist id="k-sets">${[...new Set([...posicoes().map(x => x.set).filter(Boolean), 'ETF', 'Tecnologia', 'Finanças', 'Saúde', 'Energia', 'Consumo', 'Indústria', 'Telecomunicações', 'Imobiliário', 'Matérias-primas'])].map(x => `<option value="${esc(x)}">`).join('')}</datalist></label></div>
+        <div class="dois"><label>Quantidade<input id="k-qt" inputmode="decimal" autocomplete="off" value="${p ? dec(p.q / 1e6) : ''}"></label><label>Corretora<input id="k-c" autocomplete="off" maxlength="40" list="k-cors" value="${esc(p?.cor || '')}"><datalist id="k-cors">${cors.map(x => `<option value="${esc(x)}">`).join('')}</datalist></label></div>
+        <div class="dois"><label>Preço por unidade<input id="k-pm" inputmode="decimal" autocomplete="off" value="${p ? dec(p.pm) : ''}"></label><label>Moeda<input id="k-m" autocomplete="off" maxlength="3" value="${esc(p?.cur || 'EUR')}"></label></div>
+        <div class="dois"><label>Preço do dia<input id="k-d" type="date" value="${p?.pd || hoje()}"></label><label id="k-lf"><span id="k-nf"></span><input id="k-f" inputmode="decimal" autocomplete="off"></label></div><p class="nota" id="k-ex"></p>
+        <div class="dois"><label>Preço médio de compra<input id="k-pc" inputmode="decimal" autocomplete="off" value="${p?.pc ? dec(p.pc) : ''}"></label><label>Ou total investido, em euros<input id="k-i" inputmode="decimal" autocomplete="off" value="${p?.inv ? campoEur(p.inv) : ''}"></label></div><p class="nota">Basta um dos dois, para saber o ganho e dar cor ao mapa. Com o total em euros, a conta inclui também a variação do câmbio.</p>`,
+      guardar: async () => {
+        const n = $('k-n').value.trim(), q = P.lerQuantidade($('k-qt').value), cor = $('k-c').value.trim(), cur = lerMoeda($('k-m').value), inv = valorOuZero('k-i'), pm = P.lerPreco($('k-pm').value), d = $('k-d').value, tf = $('k-lf').hidden ? '' : $('k-f').value.trim(), fx = tf && P.lerPreco(tf), tc = $('k-pc').value.trim(), pc = tc ? P.lerPreco(tc) : 0;
+        if (!n) return 'Escreve o nome do título.'; if (!q) return 'Escreve a quantidade, por exemplo 12 ou 3,5.'; if (!cor) return 'Escreve a corretora.'; if (!pm) return 'Escreve o preço por unidade, por exemplo 104,25.'; if (!cur) return 'A moeda tem três letras, por exemplo EUR, USD ou GBP.'; if (!L.valida(d) || d > hoje()) return 'Escolhe uma data até hoje.'; if (tf && !fx) return 'O câmbio não é um número.'; if (inv === null) return MAU; if (pc === null) return 'O preço de compra não é um número.';
+        // Se o preço mudou e a data não, é porque o valor é de hoje
+        const pd = p && pm !== p.pm && d === p.pd ? hoje() : d, mud = [['inv', 'p', p?.id || novoId(), { n, q, cor, cur, pm, pd, inv, pc, cod: $('k-cod').value.trim().toUpperCase(), set: $('k-set').value.trim() }]]; if (fx && fx !== cambios()[P.moeda(cur)]?.p) mud.push(['inv', 'f', P.moeda(cur), { p: fx, d: hoje() }]);
+        return gravar(mud, 'Título guardado.');
+      },
+    });
+    let ultima = ''; const ver = () => {
+      const cur = lerMoeda($('k-m').value), m = cur && P.moeda(cur), fora = !!m && m !== 'EUR'; $('k-lf').hidden = !fora; $('k-nf').textContent = `1 EUR em ${m || ''}`; if (m !== ultima) { ultima = m; $('k-f').value = fora && cambios()[m] ? dec(cambios()[m].p) : ''; }
+      const q = P.lerQuantidade($('k-qt').value), pm = P.lerPreco($('k-pm').value), fx = P.lerPreco($('k-f').value), x = q && pm && cur && P.valor({ q, pm, cur }, fora && fx ? { [m]: { p: fx } } : {});
+      $('k-ex').textContent = (cur === 'GBX' ? 'GBX são pence: 100 GBX = 1 GBP. ' : cur === 'GBP' ? 'Se a cotação de Londres vier em pence, usa GBX. ' : '') + (x && x.v !== null ? `Vale ${eur(x.v)}.` : '');
+    };
+    f.addEventListener('input', ver); ver(); $('k-n').focus();
+  }
+
+  // ---------- Grupos ----------
+  function cartaoGrupos() {
+    return `<section class="cartao" id="grupos"><div class="cab"><div><h2>Grupos</h2><p class="nota">Juntam categorias, para tendências e alertas. Escolhes o grupo ao editar cada categoria.</p></div><button type="button" data-novogrupo>Novo grupo</button></div><div>${grupos().map(g => `<div class="mov simples"><button type="button" data-grupo="${esc(g.id)}"><span class="d">${esc(g.nome)}</span><span></span><small>${esc(c.cats.filter(x => x.t === 'd' && x.gr === g.id).map(x => x.nome).join(', ') || 'Sem categorias')}</small></button></div>`).join('')}</div></section>`;
+  }
+  function abrirGrupo(g) {
+    formulario({
+      titulo: g ? 'Editar grupo' : 'Novo grupo', campos: `<label>Nome<input id="k-n" autocomplete="off" maxlength="40" value="${esc(g?.nome || '')}"></label>`,
+      apagar: g && !g.fixo && { nome: 'Apagar', fazer: () => gravar([['grupos', 'g', g.id, null], ...c.cats.filter(x => x.gr === g.id).map(x => ['cats', 'c', x.id, { gr: '' }]), ...lista('alertas', 'a').filter(a => a.alvo === 'g:' + g.id).map(a => ['alertas', 'a', a.id, null])], 'Grupo apagado, com os alertas dele.') },
+      guardar: async () => { const nome = $('k-n').value.trim(); if (!nome) return 'Dá um nome ao grupo.'; return gravar([['grupos', 'g', g?.id || novoId(), { nome }]], 'Grupo guardado.'); },
+    }); $('k-n').focus();
+  }
+
+  const ano = () => String(anoObj);
+  const CLIQUES = {
+    saldo: abrirSaldo, alerta: id => abrirAlerta(lista('alertas', 'a').find(a => a.id === id)), novoalerta: () => abrirAlerta(), para: h => c.irPara(h), tend: id => { vista.sel = id; desenhar(); $('tgraf').scrollIntoView({ block: 'nearest' }); },
+    anoobj: n => { anoObj += +n; desenhar(); },
+    orcanual: () => pedirValor('Orçamento anual', 'Quanto contas gastar num ano. Serve para alertas em percentagem do orçamento.', orcAnual(), v => gravar([['cats', 'c', '_total', { oa: v }]], 'Orçamento anual guardado.')),
+    objmes: () => pedirValor('Poupança mensal', 'O mesmo valor para todos os meses. Deixa vazio para retirar.', obj('m')?.v, v => gravar([['objs', 'o', 'm', { v }]], 'Objetivo guardado.')),
+    objano: () => pedirValor(`Poupança em ${ano()}`, 'A app sugere depois a parte de cada mês. Deixa vazio para retirar.', obj('a' + ano())?.v, v => gravar([['objs', 'o', 'a' + ano(), { v }]], 'Objetivo guardado.')),
+    inv: id => abrirInv(posicoes().find(p => p.id === id)), novoinv: () => abrirInv(), precos: abrirPrecos, grupo: id => abrirGrupo(grupos().find(g => g.id === id)), novogrupo: () => abrirGrupo(),
+  };
+  return {
+    ecras: { objetivos, tendencias, investimentos }, depois() { obsMapa.disconnect(); if ($('mapa')) { desenharMapa(); obsMapa.observe($('mapa')); } }, saldos, avisos, cartaoGrupos, grupos,
+    clique(d) { for (const k in CLIQUES) if (k in d) { CLIQUES[k](d[k]); return true; } return false; },
+    mudar(e) {
+      if (e.id === 'tp' || e.id === 'tn') { if (e.id === 'tp') { vista.por = e.value; vista.sel = ''; } else vista.n = +e.value; desenhar(); return true; }
+      if (e.dataset.fixo) { const t = e.value.trim(), v = t ? L.lerValor(t) : null; if (t && v === null) { avisar(MAU); return true; } aplicar([['objs', 'o', 'a' + ano(), { fx: { [e.dataset.fixo]: v } }]], t ? 'Valor fixado. Redistribuí o resto.' : 'De volta à sugestão.'); return true; }
+      return false;
+    },
+  };
+};

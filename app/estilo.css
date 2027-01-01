@@ -15,7 +15,7 @@ button{min-height:42px;padding:8px 16px;border:0;border-radius:10px;background:v
 .topo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding-block:22px 8px}
 .marca{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:600;white-space:nowrap}.marca svg{width:32px;height:32px}
 .topo input{width:auto!important;flex:1 1 150px;max-width:240px;border-color:transparent!important}
-nav{display:flex;align-items:center;gap:2px;margin-inline-start:auto}nav a{color:var(--sub);text-decoration:none;padding:10px 11px;border-radius:8px}nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--ink);font-weight:600}
+nav{display:flex;flex-wrap:wrap;gap:2px;width:100%;margin-inline:-11px}#bloquear{margin-inline-start:auto}nav a{color:var(--sub);text-decoration:none;padding:10px 11px;border-radius:8px}nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--ink);font-weight:600}
 @media(min-width:1120px){body[data-ecra=resumo]{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto 1fr}body[data-ecra=resumo] main{display:contents}body[data-ecra=resumo] aside{grid-column:2;grid-row:1/3}body[data-ecra=resumo] .larg{width:100%;max-width:1100px}}
 
 /* Corpo */
@@ -105,3 +105,15 @@ body[data-fechado]>:not(#entrada,script){display:none!important}
 #entrada form{width:min(460px,100%);margin:auto;padding:32px;gap:18px}#entrada form>svg{width:48px;height:48px}#entrada .espera{opacity:.6;cursor:progress}
 .codigo{font:600 18px/1.6 Consolas,monospace;text-align:center;background:var(--campo);border-radius:12px;padding:14px;user-select:all;overflow-wrap:anywhere}
 #bloquear{display:grid;place-items:center;width:42px;padding:0;background:none;color:var(--sub)}#bloquear:hover{color:var(--ink)}#bloquear svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+
+/* Objetivos, tendências e investimentos */
+.barra{height:10px;border-radius:5px;background:var(--campo);overflow:hidden}.barra i{display:block;height:100%;border-radius:5px;background:var(--rec)}.barra i.mau{background:var(--mau)}
+.bom{color:light-dark(#0b7a49,#3ecf8e)}.linhas small.bom{color:light-dark(#0b7a49,#3ecf8e)}.linhas small.mau{color:var(--mau)}.grande{font-size:26px;font-weight:700}#invtot .total{margin:0}#invtot{gap:8px}
+button.medida{display:grid;gap:8px;width:100%;text-align:start;background:none;padding:12px 0;border-radius:0;border-bottom:1px solid var(--linha)}button.medida:last-child{border:0}.medida small{color:var(--sub);font-size:14px}button.medida:hover b{text-decoration:underline}
+div.medida{display:flex;gap:14px;align-items:start}.alertas p+p{margin-top:4px}
+input.fixo{width:120px!important;text-align:end;margin-inline-start:auto;display:block}
+.graf.um .col i{width:min(34px,60%)}.graf.um{position:relative}.graf.um hr{position:absolute;inset-inline:0;margin:0;border:0;border-top:2px dashed var(--sub);pointer-events:none}.graf.um+.eixo{grid-column:1;margin-top:-8px}
+#tlista button[aria-pressed=true]{background:var(--campo)}.etiq{display:inline-block;font-weight:400;color:var(--sub);background:var(--campo);border-radius:6px;padding:1px 7px;margin-inline-start:6px;font-size:13px}
+.bancos button{display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:start;background:none;padding:6px;margin-inline:-6px}.bancos button:hover{background:var(--campo)}#c-extra{display:grid;gap:8px}
+#mapa{position:relative;height:clamp(300px,46vw,520px)}#mapa button{position:absolute;min-height:0;padding:0;border-radius:3px;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow:hidden;line-height:1.15;white-space:nowrap}#mapa button:hover,#mapa button:focus-visible{outline:2px solid var(--ink);outline-offset:0;z-index:1}#mapa b{font-weight:600;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis}#mapa .setor{position:absolute;height:24px;line-height:24px;font-size:13px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.escala{display:flex;font-size:12px;color:var(--sub);text-align:center}.escala span{width:34px;white-space:nowrap}.escala i{display:block;height:10px}

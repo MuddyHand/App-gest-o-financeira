@@ -20,7 +20,7 @@ function receber(d) {
   movs = Object.entries(d).filter(([k]) => /^m\d{4}-\d\d$/.test(k)).flatMap(([, v]) => limpos(v.movs).map(([id, m]) => ({ ...m, id })))
     .sort((a, b) => a.d === b.d ? (a.id < b.id ? 1 : -1) : a.d < b.d ? 1 : -1);
   const c = d.cats?.c || {};
-  const base = L.CATEGORIAS.map(x => ({ ...x, ...c[x.id] }));
+  const base = L.CATEGORIAS.map(x => ({ ...x, ob: globalThis.Planos.OBRIGATORIAS.has(x.id) ? 1 : 0, gr: globalThis.Planos.GRUPO_DE[x.id] || '', ...c[x.id] }));
   limite = c._total?.l || 0;
   const extra = Object.entries(c).filter(([id, v]) => v?.nome && v.t && !L.CATEGORIAS.some(x => x.id === id)).map(([id, v]) => ({ id, ...v }));
   cats = [...base, ...extra];
@@ -45,7 +45,9 @@ async function gravar(mudancas) {
   if (!armazem || !pronto) throw new Error('sem ligação');
   const p = {}, volta = [];
   for (const [doc, campo, id, val] of mudancas) {
-    volta.unshift([doc, campo, id, docs[doc]?.[campo]?.[id] ?? null]);
+    // Ao anular, os campos que não existiam antes voltam a não existir
+    const antes = docs[doc]?.[campo]?.[id] ?? null, limpo = (a, n) => ({ ...Object.fromEntries(Object.entries(n).map(([k, v]) => [k, v && typeof v === 'object' && a[k] ? limpo(a[k], v) : null])), ...Object.fromEntries(Object.entries(a).filter(([k]) => !(n[k] && typeof n[k] === 'object'))) });
+    volta.unshift([doc, campo, id, antes && val ? limpo(antes, val) : antes]);
     ((p[doc] ??= {})[campo] ??= {})[id] = val;
   }
   await armazem.escrever(p);
@@ -251,10 +253,9 @@ function resumo() {
   const todas = [...cats, L.ESPECIAIS[0]], tops = todas.map(c => [c, (soEnt ? t.catsR : t.cats)[c.id] || 0]).filter(x => x[1]).sort((x, y) => y[1] - x[1]).slice(0, 6);
   const lado = [...todas, ...(filtro.c === L.PROPRIAS ? [L.ESPECIAIS[1]] : [])].map(c => [c, t.cats[c.id] || 0, t.catsR[c.id] || 0]).filter(([c, d, e]) => d || e || (umMes && c.l && !c.o && !filtro.c && filtro.t !== 'r')).sort((x, y) => Math.max(y[1], y[2]) - Math.max(x[1], x[2]));
   const sub = (c, d) => umMes && c.l ? d > c.l ? `<small class="mau">${eur(d - c.l)} acima do limite</small>` : `<small>Restam ${eur(c.l - d)} de ${eur(c.l)}</small>` : `<small>${plural(contar[c.id] || 0, 'movimento', 'movimentos')}</small>`;
-  const bancos = {}; for (const i of imports) if (i.s != null && (!bancos[i.b] || i.sd > bancos[i.b].sd)) bancos[i.b] = i;
-  const lb = Object.values(bancos);
   return `<div class="larg corpo">${avisoExemplo()}
     ${barraFiltros()}
+    ${mais.avisos()}
     <section class="cartao heroi"><div><h1>${esc(titulo)}</h1><p class="total${saldoMesmo && total ? total > 0 ? ' mais' : ' menos' : ''}">${total < 0 && saldoMesmo ? '−' : ''}${eur(Math.abs(total))}</p>
       <div class="numeros">${filtro.t !== 'd' ? `<span>Receitas<b>${eur(t.rec)}</b></span>` : ''}${filtro.t !== 'r' ? `<span>Despesas<b>${eur(t.des)}</b></span>` : ''}</div></div>
       <div class="importar"><button type="button" class="forte" data-importar>Inserir extratos em PDF</button><p>CGD, Banco Montepio e Millennium bcp. Podes escolher vários de uma vez. Os ficheiros são lidos neste computador e não saem daqui.</p><button type="button" class="link" data-novo>Escrever um movimento à mão</button></div></section>
@@ -264,9 +265,9 @@ function resumo() {
     <section><h2>${soEnt ? 'De onde veio o dinheiro' : 'Categorias com maior despesa'}</h2>${tops.length ? `<div class="topcats">${tops.map(([c, v]) => `<button type="button" data-cat="${esc(c.id)}">${I.categoria(c.id)}<span>${esc(c.nome)}</span><b>${eur(v)}</b></button>`).join('')}</div>` : '<p class="nota">Nada com estes filtros.</p>'}</section>
     ${prepararLinha(p, ms)}
     <section class="cartao"><div class="cab"><h2>Últimos movimentos</h2><a href="#movimentos">Ver todos</a></div><div>${ms.slice(0, 6).map(m => linhaMov(m, true)).join('') || '<p class="nota">Sem movimentos com estes filtros.</p>'}</div></section></div>
-  <aside><section><h2>Categorias</h2><div class="linhas">${lado.map(([c, d, e]) => `<button type="button" data-cat="${esc(c.id)}">${I.categoria(c.id)}<b>${esc(c.nome)}</b><span class="val">${e > d ? '+' : ''}${eur(Math.max(d, e))}</span>${sub(c, d)}</button>`).join('')}<button type="button" data-novacat><span class="ico vazia">${I.mais}</span><span class="nova">Nova categoria</span></button></div></section>
+  <aside>${mais.saldos()}<section><h2>Categorias</h2><div class="linhas">${lado.map(([c, d, e]) => `<button type="button" data-cat="${esc(c.id)}">${I.categoria(c.id)}<b>${esc(c.nome)}</b><span class="val">${e > d ? '+' : ''}${eur(Math.max(d, e))}</span>${sub(c, d)}</button>`).join('')}<button type="button" data-novacat><span class="ico vazia">${I.mais}</span><span class="nova">Nova categoria</span></button></div></section>
     <section>${calendario()}</section>
-    ${lb.length ? `<section><h2>Saldo no último extrato</h2><div class="bancos">${lb.map(i => `<div><span>${esc(i.b)}</span><b class="val">${eur(i.s)}</b><small>em ${esc(dataCurta(i.sd))}</small></div>`).join('')}</div></section>` : ''}</aside>`;
+</aside>`;
 }
 const avisoExemplo = () => armazem?.modo === 'exemplo' ? '<div class="faixa-exemplo"><span>Dados inventados. Nada do que fizeres aqui fica guardado.</span><button type="button" class="link" data-sair>Sair do exemplo</button></div>' : '';
 const linhaMov = (m, comData) => `<div class="mov"><button type="button" data-mov="${esc(m.id)}">${I.categoria(m.c)}<span class="d">${esc(m.n)}</span><span class="val">${m.t === 'r' ? '+' : '−'}${eur(m.v)}</span><small>${[comData && dataF(m.d, { day: 'numeric', month: 'short' }), nomeCat(m.c), m.b].filter(Boolean).map(esc).join(' · ')}</small></button>
@@ -285,8 +286,9 @@ function lista() {
 }
 function categorias() {
   const t = doMes(mes), soma = id => t.filter(m => m.c === id).reduce((a, m) => a + m.v, 0);
-  const bloco = (tp, nome) => `<section class="cartao"><h2>${nome}</h2><div>${cats.filter(c => c.t === tp).map(c => `<div class="mov"><button type="button" data-editcat="${esc(c.id)}">${I.categoria(c.id)}<span class="d">${esc(c.nome)}</span><span class="val">${eur(soma(c.id))}</span><small>${c.o ? 'Escondida' : c.l ? 'Limite de ' + eur(c.l) + ' por mês' : tp === 'd' ? 'Sem limite' : ''}</small></button></div>`).join('')}</div></section>`;
-  return `<div class="larg corpo">${avisoExemplo()}<div class="cab"><div><h1>Categorias</h1><p class="nota">Clica numa categoria para mudar o nome ou definir um limite mensal.</p></div><div class="acoes"><button type="button" class="link" data-limite>${limite ? `Limite total: ${eur(limite)} por mês` : 'Definir limite total'}</button><button type="button" class="forte" data-novacat>Nova categoria</button></div></div>${navMes()}<div class="pares">${bloco('d', 'Despesas')}${bloco('r', 'Receitas')}</div>
+  const bloco = (tp, nome) => `<section class="cartao"><h2>${nome}</h2><div>${cats.filter(c => c.t === tp).map(c => `<div class="mov"><button type="button" data-editcat="${esc(c.id)}">${I.categoria(c.id)}<span class="d">${esc(c.nome)}</span><span class="val">${eur(soma(c.id))}</span><small>${c.o ? 'Escondida' : tp === 'd' ? [c.ob ? 'Obrigatória' : '', esc(mais.grupos().find(g => g.id === c.gr)?.nome || ''), c.l ? 'Limite de ' + eur(c.l) + ' por mês' : ''].filter(Boolean).join(' · ') || 'Sem limite' : ''}</small></button></div>`).join('')}</div></section>`;
+  return `<div class="larg corpo">${avisoExemplo()}<div class="cab"><div><h1>Categorias</h1><p class="nota">Clica numa categoria para mudar o nome, o grupo, o limite mensal ou se é obrigatória.</p></div><div class="acoes"><button type="button" class="link" data-limite>${limite ? `Limite total: ${eur(limite)} por mês` : 'Definir limite total'}</button><button type="button" class="forte" data-novacat>Nova categoria</button></div></div>${navMes()}<div class="pares">${bloco('d', 'Despesas')}${bloco('r', 'Receitas')}</div>
+    ${mais.cartaoGrupos()}
     <section class="cartao"><h2>Extratos inseridos</h2>${imports.length ? `<div>${imports.map(i => `<div class="mov simples"><div style="padding:10px 0"><span class="d">${esc(i.f)}</span><br><small>${esc(i.b)} · ${plural(i.q, 'movimento', 'movimentos')}</small></div><button type="button" class="link" style="grid-column:auto;display:block" data-retirar="${esc(i.id)}">Retirar</button></div>`).join('')}</div>` : '<p class="nota">Ainda não inseriste nenhum.</p>'}</section>
     <section class="cartao"><h2>Os teus dados</h2><p class="nota">${armazem?.modo === 'exemplo' ? 'Dados de exemplo. Nada fica guardado.' : 'Guardados só neste computador, cifrados com a tua palavra-passe. A app não usa a internet. Faz uma cópia de segurança de vez em quando: se o disco avariar, não há outra. A cópia também vai cifrada, mas o ficheiro para Excel não: qualquer pessoa o consegue abrir.'}</p>
     <div class="acoes"><button type="button" data-exportar="csv">Exportar para Excel (CSV)</button><button type="button" data-exportar="json">Fazer cópia de segurança</button><button type="button" data-repor>Repor uma cópia</button>${globalThis.disco ? '<button type="button" data-pasta>Abrir a pasta dos dados</button>' : ''}</div></section>${blocoSeguranca()}</div>`;
@@ -303,7 +305,11 @@ function listaDic() {
   const q = L.norm(filtro.d.trim()), v = dic.filter(e => !q || L.norm(`${e.n} ${e.o} ${e.k} ${nomeCat(e.c)}`).includes(q));
   return v.map(e => `<div class="mov"><button type="button" data-dic="${esc(e.id)}">${I.categoria(e.c)}<span class="d">${esc(e.n || e.o)}</span><span class="val">${esc(nomeCat(e.c))}</span><small>${!e.s && !e.x && L.transferencia(e.k) ? 'Transferência, pergunta sempre · ' : ''}${e.x ? 'Contém: ' : ''}${esc(e.k)} · ${e.t === 'r' ? 'Receita' : 'Despesa'}</small></button></div>`).join('') || '<p class="nota">Nada encontrado.</p>';
 }
-const ecras = { resumo, movimentos, categorias, biblioteca }, ecra = () => ecras[location.hash.slice(1)] ? location.hash.slice(1) : 'resumo';
+const mais = globalThis.criarMais({
+  get docs() { return docs; }, get movs() { return movs; }, get cats() { return cats; }, get imports() { return imports; }, get mes() { return mes; },
+  esc, eur, campoEur, plural, nomeMes, dataF, dataCurta, op, avisar, aplicar, novoId, nomeCat, navMes, avisoExemplo, desenhar: () => desenhar(), irPara: h => irPara(h),
+});
+const ecras = { resumo, movimentos, categorias, biblioteca, ...mais.ecras }, ecra = () => ecras[location.hash.slice(1)] ? location.hash.slice(1) : 'resumo';
 function desenhar() {
   const e = ecra(); document.body.dataset.ecra = e === 'resumo' && movs.length ? 'resumo' : '';
   if (document.activeElement !== $('procura')) $('procura').value = filtro.q;
@@ -312,6 +318,7 @@ function desenhar() {
   obsLinha.disconnect();
   const foco = document.activeElement, fid = foco?.id, sel = fid === 'qd' ? foco.selectionStart : null;
   main.innerHTML = ecras[e]();
+  mais.depois();
   if ($('svg')) obsLinha.observe($('svg'));
   if (fid && main.contains($(fid))) { $(fid).focus(); if (sel != null) $(fid).setSelectionRange(sel, sel); }
 }
@@ -321,6 +328,7 @@ const irPara = h => { if (ecra() === h) desenhar(); else location.hash = h; };
 // ---------- Ações ----------
 main.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (mais.clique(d)) return;
   if ('importar' in d) $('ficheiros').click();
   else if ('novo' in d) abrirMov();
   else if (d.mov) abrirMov(movs.find(m => m.id === d.mov));
@@ -358,6 +366,7 @@ $('procura').oninput = e => { filtro.q = e.target.value; mostrar = 200; if (ecra
 main.addEventListener('input', e => { if (e.target.id === 'qd') { filtro.d = e.target.value; $('listadic').innerHTML = listaDic(); } });
 main.addEventListener('change', e => {
   if (/^f[a-z]+$/.test(e.target.id)) return mudarFiltro(e.target.id, e.target.value);
+  if (mais.mudar(e.target)) return;
   const id = e.target.dataset.escolher; if (id) { const m = movs.find(x => x.id === id); guardarMov(m, { ...m, c: e.target.value, a: 0 }); }
 });
 /* Guarda uma associação na biblioteca e aplica-a aos movimentos com o mesmo texto que não foram mudados à mão.
@@ -473,14 +482,14 @@ let catEd = null;
 function abrirCat(c) {
   if (!armazem) return avisar(problema || 'Os teus dados ainda estão a abrir.');
   catEd = c || null; $('dcat-t').textContent = c ? 'Editar categoria' : 'Nova categoria'; $('c-n').value = c?.nome || ''; $('c-l').value = c?.l ? campoEur(c.l) : '';
-  $('c-tipo').hidden = !!c; $(c?.t === 'r' ? 'c-r' : 'c-d').checked = true; $('c-lim').hidden = c?.t === 'r'; $('c-ocultar').hidden = !c; $('c-ocultar').textContent = c?.o ? 'Voltar a mostrar' : 'Esconder'; $('c-erro').textContent = ''; $('dcat').showModal();
+  $('c-tipo').hidden = !!c; $(c?.t === 'r' ? 'c-r' : 'c-d').checked = true; $('c-lim').hidden = $('c-extra').hidden = c?.t === 'r'; $('c-g').innerHTML = op('', 'Sem grupo', c?.gr) + mais.grupos().map(g => op(g.id, g.nome, c?.gr)).join(''); $('c-ob').checked = !!c?.ob; $('c-ocultar').hidden = !c; $('c-ocultar').textContent = c?.o ? 'Voltar a mostrar' : 'Esconder'; $('c-erro').textContent = ''; $('dcat').showModal();
 }
-$('c-d').onchange = $('c-r').onchange = () => $('c-lim').hidden = $('c-r').checked;
+$('c-d').onchange = $('c-r').onchange = () => $('c-lim').hidden = $('c-extra').hidden = $('c-r').checked;
 const guardarCat = (o, txt) => aplicar([['cats', 'c', catEd?.id || novoId(), o]], txt);
 $('fcat').onsubmit = async e => {
   e.preventDefault(); const nome = $('c-n').value.trim(), t = catEd?.t || ($('c-r').checked ? 'r' : 'd'), lt = $('c-l').value.trim(), l = lt && t === 'd' ? L.lerValor(lt) : 0;
   if (!nome) return $('c-erro').textContent = 'Dá um nome à categoria.'; if (l === null) return $('c-erro').textContent = 'O limite tem de ser um número, por exemplo 200.';
-  if (await guardarCat({ nome, t, l, o: catEd?.o || 0 }, 'Categoria guardada.')) $('dcat').close();
+  if (await guardarCat({ nome, t, l, o: catEd?.o || 0, ...(t === 'd' ? { gr: $('c-g').value, ob: $('c-ob').checked ? 1 : 0 } : {}) }, 'Categoria guardada.')) $('dcat').close();
 };
 $('c-ocultar').onclick = async () => { if (await guardarCat({ nome: catEd.nome, t: catEd.t, l: catEd.l || 0, o: catEd.o ? 0 : 1 }, catEd.o ? 'Categoria visível.' : 'Categoria escondida. Os movimentos mantêm-na.')) $('dcat').close(); };
 document.querySelectorAll('[data-fechar]').forEach(b => b.onclick = () => b.closest('dialog').close());
@@ -501,9 +510,10 @@ $('copia').onchange = async e => {
     if (j.cofre) { const t = await globalThis.Entrada.copia(JSON.stringify(j)); if (t === null) return; j = { app: 'gestao-financeira', docs: JSON.parse(t) }; }
     if (j.app !== 'gestao-financeira' || !j.docs) throw 0;
     for (const [doc, v] of Object.entries(j.docs)) {
-      const campo = /^m\d{4}-\d\d$/.test(doc) ? 'movs' : { cats: 'c', imports: 'i', dic: 'r' }[doc]; if (!campo) continue;
+      const campo = /^m\d{4}-\d\d$/.test(doc) ? 'movs' : { cats: 'c', imports: 'i', dic: 'r', grupos: 'g', objs: 'o', alertas: 'a', saldos: 's', inv: 'p' }[doc]; if (!campo) continue;
+      if (doc === 'inv') for (const [m, x] of limpos(v.f)) { if (!/^[A-Z]{3}$/.test(m) || !(x.p > 0) || !L.valida(x.d)) throw 0; mud.push(['inv', 'f', m, { p: x.p, d: x.d }]); }
       for (const [id, x] of limpos(v[campo])) {
-        if (!/^[\w-]{1,60}$/.test(id) || (campo === 'movs' && !(L.valida(x.d) && doc === 'm' + x.d.slice(0, 7) && Number.isSafeInteger(x.v) && x.v > 0 && /^[dr]$/.test(x.t))) || (campo === 'r' && !(typeof x.k === 'string' && x.k && /^[dr]$/.test(x.t)))) throw 0;
+        if (!/^[\w-]{1,60}$/.test(id) || (campo === 'movs' && !(L.valida(x.d) && doc === 'm' + x.d.slice(0, 7) && Number.isSafeInteger(x.v) && x.v > 0 && /^[dr]$/.test(x.t))) || (campo === 'r' && !(typeof x.k === 'string' && x.k && /^[dr]$/.test(x.t))) || (campo === 'p' && !(x.n && x.cor && x.q > 0 && x.pm > 0 && /^[A-Z]{3}$/.test(x.cur) && L.valida(x.pd))) || (campo === 's' && !(x.b && Number.isSafeInteger(x.v) && L.valida(x.d))) || (campo === 'a' && !(/^(t$|[cg]:)/.test(x.alvo) && /^[ma]$/.test(x.p) && /^[ero]$/.test(x.u) && x.v > 0)) || (campo === 'o' && !Number.isSafeInteger(x.v)) || (campo === 'g' && typeof x.nome !== 'string')) throw 0;
         mud.push([doc, campo, id, campo === 'movs' ? campos(x) : x]);
       }
     }

@@ -1,5 +1,5 @@
 const test = require('node:test'), eq = require('node:assert/strict').deepEqual;
-require('../app/logica.js'); require('../app/extratos.js');
+require('../app/logica.js'); require('../app/extratos.js'); require('../app/planos.js');
 const L = globalThis.Logica, X = globalThis.Extratos, F = require('./extratos-ficticios.js');
 const pdfjs = new Function(require('fs').readFileSync(__dirname + '/../app/vendor/pdf.min.js', 'utf8') + ';return pdfjsLib')();
 const ler = b => X.ler(b, pdfjs), soma = r => r.linhas.reduce((a, l) => a + (l.t === 'r' ? l.v : -l.v), 0);
@@ -153,4 +153,48 @@ test('transferências: a associação antiga não decide a seguinte; só a escol
   const e = { id: 'a', t: 'd', k: 'TRF PARA PESSOA X', n: 'Jantar', c: 'rest' }, c = d => L.criarAdivinho(d)('TRF PARA PESSOA X', 'd').c;
   eq([c([e]), c([{ ...e, s: 1 }]), c([{ ...e, x: 1 }])], ['x', 'rest', 'rest']);
   eq(L.criarAdivinho([{ ...e, k: 'COMPRA ZXPTO' }])('COMPRA ZXPTO', 'd').c, 'rest');
+});
+
+const P = globalThis.Planos, mv = (d, t, v, c, mais) => ({ id: d + c + v, d, od: d, t, v, c, n: c, o: '', b: '', ...mais });
+test('poupança anual: reparte o que falta pelo que costuma sobrar, respeita valores fixos e bate certo ao cêntimo', () => {
+  const rm = P.porMes([mv('2026-06-01', 'r', 100000, 'sal'), mv('2026-06-02', 'd', 50000, 'rest'), mv('2026-07-01', 'r', 100000, 'sal'), mv('2026-07-02', 'd', 90000, 'rest'), mv('2026-07-03', 'd', 99999, 'proprias')]);
+  eq(rm['2026-07'], { rec: 100000, des: 90000, cats: { rest: 90000 } });
+  const somaPlano = d => d.meses.reduce((a, m) => a + m.plano, 0);
+  let d = P.distribuir({ alvo: 120001, ano: 2027, rm, agora: '2027-01' }); // jun espera 500 €, jul 100 €, os outros a mediana (300 €)
+  eq([d.poupado, d.falta, somaPlano(d)], [0, 120001, 120001]); eq(d.meses[5].plano > d.meses[0].plano && d.meses[0].plano > d.meses[6].plano, true);
+  d = P.distribuir({ alvo: 120000, ano: 2027, rm, agora: '2027-01', fixos: { '01': 100000 } }); eq([d.meses[0].plano, somaPlano(d)], [100000, 120000]);
+  d = P.distribuir({ alvo: 120000, ano: 2026, rm, agora: '2026-08' }); eq([d.poupado, d.falta, somaPlano(d), d.meses[5].plano], [60000, 60000, 60000, 0]);
+  d = P.distribuir({ alvo: 1200000, ano: 2027, rm: {}, agora: '2027-01' }); eq([d.esperado, ...new Set(d.meses.map(m => m.plano))], [null, 100000]);
+  eq(P.distribuir({ alvo: 50000, ano: 2026, rm, agora: '2026-08' }).falta, 0);
+});
+test('tendências e sugestões: só meses terminados, obrigatórias de fora, pagamentos repetidos', () => {
+  const ms = [];
+  ['01', '02', '03', '04', '05', '06'].forEach((m, i) => { ms.push(mv(`2026-${m}-02`, 'd', i < 3 ? 10000 : 20000, 'rest'), mv(`2026-${m}-03`, 'd', i < 3 ? 50000 : 90000, 'casa'), mv(`2026-${m}-04`, 'd', 1199, 'lazer', { o: 'DD NETFLIX' }), mv(`2026-${m}-05`, 'd', i % 2 ? 8000 : 10000, 'compras')); });
+  ms.push(mv('2026-07-01', 'd', 999999, 'rest')); const rm = P.porMes(ms), t = P.tendencias(rm, '2026-07', c => c), r = t.linhas.find(l => l.id === 'rest');
+  eq([t.meses.length, r.recente, r.antes, r.dif, r.pct], [6, 20000, 10000, 10000, 100]);
+  const e = P.estrategias(ms, rm, '2026-07', c => c === 'casa'); eq(e.map(x => [x.tipo, x.c, x.p]), [['subiu', 'rest', 10000], ['corte', 'compras', 900], ['regulares', undefined, 0]]);
+  eq([e[2].itens, e[2].ano], [[{ n: 'lazer', v: 1199 }], 14388]); eq(P.estrategias(ms, rm, '2026-01', () => false), []);
+});
+test('alertas: euros, percentagem do rendimento e do orçamento, por categoria, grupo e total', () => {
+  const rm = P.porMes([mv('2026-10-01', 'r', 100000, 'sal'), mv('2026-11-01', 'r', 200000, 'sal'), mv('2026-12-02', 'd', 9000, 'rest'), mv('2026-12-02', 'd', 7000, 'lazer'), mv('2026-11-02', 'd', 1000, 'rest')]), o = { orcAnual: 1000000, grupoDe: c => ({ rest: 'vida', lazer: 'vida' })[c] || '' }, av = a => { const r = P.avaliar(a, rm, '2026-12', o); return [r.gasto, r.limite, r.estado]; };
+  eq(av({ alvo: 'c:rest', p: 'm', u: 'e', v: 10000 }), [9000, 10000, 'perto']); eq(av({ alvo: 'g:vida', p: 'm', u: 'r', v: 1000 }), [16000, 15000, 'passou']);
+  eq(av({ alvo: 't', p: 'a', u: 'o', v: 1000 }), [17000, 100000, 'ok']); eq(av({ alvo: 'c:rest', p: 'a', u: 'r', v: 1000 }), [10000, 180000, 'ok']); eq(av({ alvo: 'c:rest', p: 'm', u: 'e', v: 9000 })[2], 'perto');
+  eq(P.avaliar({ alvo: 't', p: 'm', u: 'o', v: 100 }, rm, '2026-12', { ...o, orcAnual: 0 }).estado, 'sem');
+});
+test('saldo por banco: último extrato mais o que entrou depois; o mais recente ganha', () => {
+  const im = [{ b: 'CGD', s: 1000, sd: '2026-11-30' }, { b: 'CGD', s: 5000, sd: '2026-12-28' }, { b: 'Millennium bcp', s: null, sd: '' }], ms = [mv('2026-12-28', 'd', 1, 'x', { b: 'CGD' }), mv('2026-12-30', 'd', 700, 'x', { b: 'CGD' }), mv('2026-12-30', 'd', 999, 'x')];
+  eq(P.saldos(im, [], ms).map(x => [x.b, x.v, x.depois]), [['CGD', 4300, 1], ['Millennium bcp', null, 0]]);
+  eq(P.saldos(im, [{ b: 'CGD', v: -200, d: '2026-12-31' }], ms)[0].v, -200); eq(P.saldos(im, [{ b: 'CGD', v: 9, d: '2026-12-01' }], ms)[0].v, 4300);
+});
+test('investimentos: quantidades fracionadas, câmbio, pence e falta de câmbio', () => {
+  eq([P.lerQuantidade('3,5'), P.lerQuantidade('0'), P.lerQuantidade('1.234,5'), P.lerPreco('104,25'), P.lerPreco('x')], [3500000, null, null, 104.25, null]);
+  const f = { USD: { p: 1.25, d: '2026-12-30' }, GBP: { p: 0.8, d: '2026-12-30' } }, v = p => P.valor({ q: 2000000, pm: 100, ...p }, f).v;
+  eq([v({ cur: 'EUR' }), v({ cur: 'USD' }), v({ cur: 'GBP' }), v({ cur: 'GBX' }), v({ cur: 'JPY' })], [20000, 16000, 25000, 250, null]); eq(P.valor({ q: 1000000, pm: 10, cur: 'EUR', inv: 800 }, f).ganho, 200);
+});
+test('mapa de calor: áreas proporcionais, sem sobreposição e dentro do quadro; ganho pelo preço de compra', () => {
+  const r = P.mapa([6, 6, 4, 3, 2, 2, 1].map((v, i) => ({ v, i })), 600, 400), ar = r.reduce((a, b) => a + b.w * b.h, 0), perto = (a, b) => Math.abs(a - b) < 0.01;
+  eq([r.length, perto(ar, 240000), r.every(b => perto(b.w * b.h, b.v * 10000)), r.every(b => b.x >= 0 && b.y >= 0 && b.x + b.w <= 600.01 && b.y + b.h <= 400.01)], [7, true, true, true]);
+  eq(r.some((a, i) => r.some((b, j) => j > i && a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01)), false); eq(r.every(b => Math.max(b.w / b.h, b.h / b.w) < 3), true);
+  eq([P.mapa([], 10, 10), P.mapa([{ v: 0 }], 10, 10), P.mapa([{ v: 5 }], 10, 20)], [[], [], [{ v: 5, x: 0, y: 0, w: 10, h: 20 }]]);
+  eq([P.valor({ q: 1e6, pm: 120, pc: 100, cur: 'USD' }, { USD: { p: 1.2 } }).ganho, P.valor({ q: 1e6, pm: 120, cur: 'EUR' }, {}).ganho], [1667, null]);
 });

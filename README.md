@@ -21,6 +21,13 @@ Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de 
 
 **Os formatos foram testados só com extratos inventados**, feitos a partir de exemplos do aspeto das tabelas. Se um extrato não for bem lido, a app cria um relatório em que letras e números são trocados por A e 9.
 
+## Planear
+
+- **Objetivos:** poupança mensal e anual. Na anual, a app reparte o que falta pelos meses, com mais peso nos meses em que costuma sobrar mais, e deixa fixar valores. Alertas por categoria, grupo ou total, por mês ou ano, em euros, em percentagem do rendimento ou do orçamento anual.
+- **Tendências:** evolução por categoria ou grupo e sugestões de poupança. As despesas marcadas como obrigatórias ficam de fora das sugestões.
+- **Saldo por banco:** o do último extrato, mais os movimentos que entraram depois. Pode ser acertado à mão.
+- **Investimentos:** quantidades, preços e câmbios escritos à mão, por corretora. A app não consulta cotações.
+
 ## Dados e segurança
 
 Em `%LOCALAPPDATA%\Gestao Financeira Dados`: `dados.cofre`, a versão anterior (`dados-anterior.cofre`) e uma cópia de quando abriste cada versão nova da app. Desinstalar a app não os apaga.

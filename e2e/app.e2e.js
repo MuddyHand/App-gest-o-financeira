@@ -112,6 +112,18 @@ async function abrir(mais = {}) {
   await p.click('[data-editcat=super]'); await p.fill('#c-l', '20'); await p.click('#fcat .forte'); await aviso('Categoria guardada');
   await p.click('a[href="#resumo"]'); await p.waitForSelector('aside .mau');
 
+  // Objetivos, alertas, tendências, saldo por banco e investimentos
+  const txt = async s => (await p.textContent(s)).replace(/\s+/g, ' '), ir = h => p.click(`nav a[href="#${h}"]`), guardar = () => p.click('#dmais .forte');
+  await ir('objetivos'); await p.click('[data-objano]'); await p.fill('#k-v', '1200'); await guardar(); await aviso('Objetivo guardado'); assert.equal(await p.locator('[data-fixo]').count(), 12 - new Date().getMonth());
+  const ult = p.locator('[data-fixo="12"]'), sug = await ult.getAttribute('placeholder'); await ult.fill('1'); await ult.press('Tab'); await aviso('Valor fixado'); assert.equal(await ult.inputValue(), '1,00'); await p.click('#anular'); await aviso('Anulado'); assert.equal(await ult.inputValue(), ''); assert.equal(await ult.getAttribute('placeholder'), sug);
+  await p.click('[data-objmes]'); await p.fill('#k-v', '100'); await guardar(); await aviso('Objetivo guardado');
+  await p.click('[data-novoalerta]'); await p.selectOption('#k-alvo', 'g:ess'); await p.fill('#k-v', '50'); await guardar(); await aviso('Alerta guardado'); await p.screenshot({ path: path.join(pasta, '12-objetivos.png'), fullPage: true });
+  await ir('resumo'); await p.selectOption('#fm', '12'); await p.selectOption('#fa', '2026'); await p.waitForSelector('.alertas .mau'); assert.match(await txt('.alertas'), /Grupo Essenciais.*acima do alerta de 50,00/);
+  await p.locator('[data-saldo="CGD"]').click(); await p.fill('#k-v', '-12,34'); await guardar(); await aviso('Saldo guardado'); assert.match(await txt('[data-saldo="CGD"]'), /-12,34 €.*indicado por ti/);
+  await ir('tendencias'); await p.waitForSelector('#tlista, .nota'); await p.screenshot({ path: path.join(pasta, '13-tendencias.png'), fullPage: true });
+  await ir('investimentos'); for (const cor of ['Corretora A', 'Corretora B']) { await p.click('[data-novoinv]'); await p.fill('#k-n', 'Título exemplo'); await p.fill('#k-qt', '2,5'); await p.fill('#k-c', cor); await p.fill('#k-pm', '100'); await p.fill('#k-pc', '80'); await p.fill('#k-m', 'usd'); if (cor.endsWith('A')) await p.fill('#k-f', '1,25'); await guardar(); await aviso('Título guardado'); await p.click('#fecharaviso'); }
+  assert.match(await txt('#invtot'), /400,00 €/); await p.locator('[data-precos]').first().click(); assert.equal(await p.locator('[id^=k-t]').count(), 1); await p.fill('#k-t0', '200'); await guardar(); await aviso('Preços atualizados'); assert.match(await txt('#invtot'), /800,00 €/); assert.equal(await p.locator('#mapa button').count(), 1); assert.match(await txt('#mapa'), /\+150,00 %/); await p.screenshot({ path: path.join(pasta, '14-investimentos.png'), fullPage: true });
+
   // Cópia cifrada, mudar a palavra-passe, bloquear, e repor a cópia feita com a palavra-passe antiga
   await p.click('a[href="#categorias"]'); await p.waitForSelector('#seguranca .nota:last-child'); await p.locator('#seguranca').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(pasta, '11-seguranca.png') });
   const copia = path.join(pasta, 'c.cofre'); fs.writeFileSync(copia, await p.evaluate(() => globalThis.disco.copia())); assert.doesNotMatch(fs.readFileSync(copia, 'utf8'), /NETFLIX/i);
@@ -119,6 +131,7 @@ async function abrir(mais = {}) {
   await p.click('#bloquear'); await p.waitForSelector('#e-s'); assert.doesNotMatch(await p.content(), /NETFLIX|ZXPTO/i); await entrar(p); await p.waitForSelector('text=Não está certa', { timeout: 20000 });
   await p.click('[data-e=esqueci]'); await p.fill('#e-c', codigo); await p.fill('#e-s1', SENHA); await p.fill('#e-s2', SENHA); await p.click('#entrada .forte'); await p.waitForSelector('#e-cod', { timeout: 20000 }); await acabarCodigo(p); await p.waitForSelector('#seguranca');
   await p.setInputFiles('#copia', copia); await p.waitForSelector('#e-s'); await entrar(p, OUTRA); await p.waitForSelector('text=Não está certa', { timeout: 20000 }); await entrar(p); await aviso('Cópia reposta');
+  await p.click('nav a[href="#investimentos"]'); await p.waitForSelector('#invtot'); assert.match((await p.textContent('#invtot')).replace(/\s/g, ' '), /800,00 €/);
   await app.close();
 
   // Bloqueio por inatividade

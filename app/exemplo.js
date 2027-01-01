@@ -16,5 +16,10 @@ globalThis.dadosExemplo = (hoje) => {
   }
   const u = somaMes(ym, -1) + '-28';
   docs.imports.i = { e1: { f: 'exemplo-cgd.pdf', b: 'CGD', q: 9, em: u, s: 184230, sd: u }, e2: { f: 'exemplo-montepio.pdf', b: 'Banco Montepio', q: 2, em: u, s: 51260, sd: u }, e3: { f: 'exemplo-bcp.pdf', b: 'Millennium bcp', q: 3, em: u, s: 32018, sd: u } };
+  const ano = ym.slice(0, 4);
+  docs.objs = { o: { m: { v: 25000 }, ['a' + ano]: { v: 420000 } } };
+  docs.alertas = { a: { a1: { alvo: 'c:rest', p: 'm', u: 'e', v: 6000 }, a2: { alvo: 'g:vida', p: 'm', u: 'r', v: 1000 }, a3: { alvo: 't', p: 'a', u: 'o', v: 9000 } } }; docs.cats.c._total.oa = 1600000;
+  docs.inv = { f: { USD: { p: 1.1, d: u } }, p: { i1: { n: 'ETF Mundo Exemplo', q: 12500000, cor: 'Corretora A', cur: 'EUR', pm: 104.2, pd: u, inv: 118000, cod: 'MUNDO', set: 'ETF' }, i2: { n: 'Ação Exemplo', q: 8000000, cor: 'Corretora B', cur: 'USD', pm: 55.5, pd: u, inv: 43000, cod: 'EXMP', set: 'Tecnologia' },
+    ...Object.fromEntries([['Chips Inventados', 'CHIP', 'Tecnologia', 3, 210, 120], ['Nuvem Fictícia', 'NUVM', 'Tecnologia', 4, 90, 88], ['Banco Imaginário', 'BIMG', 'Finanças', 60, 7.1, 6.8], ['Seguros Faz de Conta', 'SFDC', 'Finanças', 10, 21, 23.5], ['Energia de Teste', 'ENTE', 'Energia', 40, 9.3, 9.55], ['Farmácia Modelo', 'FMOD', 'Saúde', 5, 62, 61.8], ['Loja Exemplo', 'LOJA', 'Consumo', 6, 33, 0]].map(([n, cod, set, q, pm, pc], i) => ['j' + i, { n, cod, set, q: q * 1e6, pm, pc, inv: 0, pd: u, cur: 'EUR', cor: i % 2 ? 'Corretora A' : 'Corretora B' }])) } };
   return docs;
 };
