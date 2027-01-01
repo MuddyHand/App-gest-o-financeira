@@ -199,3 +199,10 @@ test('mapa de calor: áreas proporcionais, sem sobreposição e dentro do quadro
   eq([P.valor({ q: 1e6, pm: 120, pc: 100, cur: 'USD' }, { USD: { p: 1.2 } }).ganho, P.valor({ q: 1e6, pm: 120, cur: 'EUR' }, {}).ganho], [1667, null]);
 });
 test('categoria eliminada: as regras da app deixam de a usar', () => { eq([L.criarAdivinho([])('COMPRA LIDL', 'd').c, L.criarAdivinho([], new Set(['super']))('COMPRA LIDL', 'd').c], ['super', 'x']); });
+test('dividendos: câmbio do dia, imposto, totais por mês e título e rendimento de 12 meses', () => {
+  eq([P.dividendo({ b: 1250, i: 250, cur: 'USD', fx: 1.25 }), P.dividendo({ b: 10000, i: 0, cur: 'GBX', fx: 0.8 }), P.dividendo({ b: 999, i: 100, cur: 'EUR', fx: 1 })], [{ b: 1000, i: 200, l: 800 }, { b: 125, i: 0, l: 125 }, { b: 999, i: 100, l: 899 }]);
+  const d = (n, d, b, i = 0) => ({ n, cor: 'A', d, b, i, cur: 'EUR', fx: 1 }), pos = [{ n: 'X', cor: 'A', q: 1e6, pm: 100, cur: 'EUR', inv: 10000 }, { n: 'Y', cor: 'A', q: 1e6, pm: 100, cur: 'EUR' }];
+  const r = P.dividendos([d('X', '2026-03-01', 300, 100), d('X', '2025-12-31', 500), d('X', '2025-01-01', 700), d('Y', '2026-03-09', 50), d('Vendido', '2026-04-01', 40)], pos, {}, 2026, '2026-12-31');
+  eq([r.b, r.i, r.l, r.meses[2], r.meses[3], r.total, r.u12, r.rend], [390, 100, 290, 250, 40, 1490, 290, 2]); eq(r.titulos.map(t => [t.n, t.ano, t.total, t.rend]), [['X', 200, 1400, 2], ['Y', 50, 50, null], ['Vendido', 40, 40, null]]);
+  eq(P.dividendos([], pos, {}, 2026, '2026-12-31').rend, null);
+});

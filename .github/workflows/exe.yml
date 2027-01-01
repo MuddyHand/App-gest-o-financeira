@@ -16,11 +16,11 @@ jobs:
       - run: ./hello/compilar.ps1
         shell: pwsh
       - run: npm run exe
-      - name: Instalar a versão 1.6.0, pôr dados e atualizar por cima
+      - name: Instalar a versão 1.7.0, pôr dados e atualizar por cima
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          git fetch --depth 1 origin f266848c5a6eb1612de05154aa82a958e5fe7bac
+          git fetch --depth 1 origin 777d77e4f2412cb93c3e95e27fe04a5013e4f9b1
           git worktree add anterior FETCH_HEAD
           Push-Location anterior
           npm ci; if ($LASTEXITCODE) { exit 1 }

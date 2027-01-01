@@ -538,6 +538,7 @@ $('copia').onchange = async e => {
     for (const [doc, v] of Object.entries(j.docs)) {
       const campo = /^m\d{4}-\d\d$/.test(doc) ? 'movs' : { cats: 'c', imports: 'i', dic: 'r', grupos: 'g', objs: 'o', alertas: 'a', saldos: 's', inv: 'p' }[doc]; if (!campo) continue;
       if (doc === 'inv') for (const [m, x] of limpos(v.f)) { if (!/^[A-Z]{3}$/.test(m) || !(x.p > 0) || !L.valida(x.d)) throw 0; mud.push(['inv', 'f', m, { p: x.p, d: x.d }]); }
+      if (doc === 'inv') for (const [id, x] of limpos(v.d)) { if (!/^[\w-]{1,60}$/.test(id) || !x.n || !x.cor || !L.valida(x.d) || !/^[A-Z]{3}$/.test(x.cur) || !Number.isSafeInteger(x.b) || !(x.i >= 0 && x.i <= x.b) || !(x.fx > 0)) throw 0; mud.push(['inv', 'd', id, x]); }
       for (const [id, x] of limpos(v[campo])) {
         if (!/^[\w-]{1,60}$/.test(id) || (campo === 'movs' && !(L.valida(x.d) && doc === 'm' + x.d.slice(0, 7) && Number.isSafeInteger(x.v) && x.v > 0 && /^[dr]$/.test(x.t))) || (campo === 'r' && !(typeof x.k === 'string' && x.k && /^[dr]$/.test(x.t))) || (campo === 'p' && !(x.n && x.cor && x.q > 0 && x.pm > 0 && /^[A-Z]{3}$/.test(x.cur) && L.valida(x.pd))) || (campo === 's' && !(x.b && Number.isSafeInteger(x.v) && L.valida(x.d))) || (campo === 'a' && !(/^(t$|[cg]:)/.test(x.alvo) && /^[ma]$/.test(x.p) && /^[ero]$/.test(x.u) && x.v > 0)) || (campo === 'o' && !Number.isSafeInteger(x.v)) || (campo === 'g' && typeof x.nome !== 'string')) throw 0;
         mud.push([doc, campo, id, campo === 'movs' ? campos(x) : x]);

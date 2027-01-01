@@ -115,6 +115,22 @@
     return { v, moeda: m, dc: f.d || '', base, ganho: base ? v - base : null };
   }
 
+  // Dividendo {n, cor, d, b, i, cur, fx}: bruto e imposto em centésimos da moeda, com o câmbio do dia em que foi pago. Devolve euros.
+  function dividendo(x) { const f = divisor(x.cur) * (moeda(x.cur) === 'EUR' ? 1 : x.fx), b = Math.round(x.b / f), i = Math.round(x.i / f); return { b, i, l: b - i }; }
+  /* Totais de um ano, por mês e por título. O rendimento (rend) são os dividendos líquidos dos últimos 12 meses sobre o que está investido,
+     e só existe para títulos que ainda tem e de que se sabe o investimento. */
+  function dividendos(divs, pos, cambios, ano, hoje) {
+    const ha1 = `${+hoje.slice(0, 4) - 1}${hoje.slice(4)}`, base = {}; for (const p of pos) { const v = valor(p, cambios).base; base[p.n] = v && base[p.n] !== 0 ? (base[p.n] || 0) + v : 0; } // 0: falta o investimento numa das corretoras
+    const r = { b: 0, i: 0, l: 0, meses: Array(12).fill(0), total: 0, u12: 0, titulos: {} }; let u12b = 0;
+    for (const x of divs) {
+      const e = dividendo(x), t = r.titulos[x.n] ??= { n: x.n, ano: 0, total: 0, u12: 0 }; r.total += e.l; t.total += e.l;
+      if (x.d.startsWith(String(ano))) { r.b += e.b; r.i += e.i; r.l += e.l; r.meses[+x.d.slice(5, 7) - 1] += e.l; t.ano += e.l; }
+      if (x.d > ha1 && x.d <= hoje) { r.u12 += e.l; t.u12 += e.l; if (base[x.n]) u12b += e.l; }
+    }
+    const pct = (v, b) => b ? Math.round(v / b * 10000) / 100 : null, tb = soma(Object.values(base));
+    r.titulos = Object.values(r.titulos).map(t => ({ ...t, rend: pct(t.u12, base[t.n]) })).sort((a, b) => b.ano - a.ano || b.total - a.total); r.rend = divs.length ? pct(u12b, tb) : null; return r;
+  }
+
   /* Mapa de calor: reparte o retângulo por blocos com área proporcional ao valor, o mais quadrados possível
      (treemap "squarified"). itens: [{v, ...}], devolve os mesmos com x, y, w, h. */
   function mapa(itens, W, H) {
@@ -131,5 +147,5 @@
     return r;
   }
 
-  globalThis.Planos = { OBRIGATORIAS, GRUPOS, GRUPO_DE, porMes, completos, distribuir, tendencias, estrategias, rendimento, limiteAlerta, avaliar, saldos, moeda, lerQuantidade, lerPreco, valor, mapa };
+  globalThis.Planos = { OBRIGATORIAS, GRUPOS, GRUPO_DE, porMes, completos, distribuir, tendencias, estrategias, rendimento, limiteAlerta, avaliar, saldos, moeda, lerQuantidade, lerPreco, valor, dividendo, dividendos, mapa };
 })();

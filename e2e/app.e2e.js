@@ -126,6 +126,11 @@ async function abrir(mais = {}) {
   await ir('investimentos'); for (const cor of ['Corretora A', 'Corretora B']) { await p.click('[data-novoinv]'); await p.fill('#k-n', 'Título exemplo'); await p.fill('#k-qt', '2,5'); await p.fill('#k-c', cor); await p.fill('#k-pm', '100'); await p.fill('#k-pc', '80'); await p.fill('#k-m', 'usd'); if (cor.endsWith('A')) await p.fill('#k-f', '1,25'); await guardar(); await aviso('Título guardado'); await p.click('#fecharaviso'); }
   assert.match(await txt('#invtot'), /400,00 €/); await p.locator('[data-precos]').first().click(); assert.equal(await p.locator('[id^=k-t]').count(), 1); await p.fill('#k-t0', '200'); await guardar(); await aviso('Preços atualizados'); assert.match(await txt('#invtot'), /800,00 €/); assert.equal(await p.locator('#mapa button').count(), 1); assert.match(await txt('#mapa'), /\+150,00 %/); await p.screenshot({ path: path.join(pasta, '14-investimentos.png'), fullPage: true });
 
+  // Dividendos: líquido em euros, sem repetir, com ganho com e sem dividendos
+  const recAntes = await (async () => { await ir('resumo'); return txt('.heroi .numeros'); })(); await ir('investimentos'); await p.click('[data-novodiv]'); assert.equal(await p.inputValue('#k-m'), 'USD'); await p.fill('#k-b', '12,50'); await p.fill('#k-i', '2,50'); assert.match(await txt('#k-ex'), /8,00 €/); await guardar(); await aviso('Dividendo registado');
+  assert.match(await txt('#dividendos'), /Recebido8,00 €Bruto10,00 €Imposto retido2,00 €/); assert.match(await txt('#comdiv'), /com 8,00 € de dividendos/); await p.click('[data-novodiv]'); await p.fill('#k-b', '12,50'); await guardar(); await p.waitForSelector('text=Já registaste'); await p.click('#dmais [data-x=fechar]');
+  await p.screenshot({ path: path.join(pasta, '16-dividendos.png'), fullPage: true }); await ir('resumo'); assert.equal(await txt('.heroi .numeros'), recAntes);
+
   // Eliminar uma categoria da app: os movimentos passam para outra, anula-se, e continua eliminada depois de fechar
   const quantos = async c => { await ir('movimentos'); await p.fill('#procura', ''); await p.selectOption('#fp', 'tudo'); await p.selectOption('#fc', c); return p.locator('#lista .mov').count(); }, antesS = await quantos('super'), antesC = await quantos('compras'); assert.ok(antesS > 0); await p.selectOption('#fc', '');
   const eliminar = async () => { await ir('categorias'); await p.click('[data-editcat=super]'); await p.click('#c-eliminar'); assert.match(await txt('#dmais'), /Nenhum movimento é apagado/); await p.selectOption('#k-c', 'compras'); await guardar(); await aviso('eliminada'); };
@@ -147,7 +152,7 @@ async function abrir(mais = {}) {
   await p.click('#bloquear'); await p.waitForSelector('#e-s'); assert.doesNotMatch(await p.content(), /NETFLIX|ZXPTO/i); await entrar(p); await p.waitForSelector('text=Não está certa', { timeout: 20000 });
   await p.click('[data-e=esqueci]'); await p.fill('#e-c', codigo); await p.fill('#e-s1', SENHA); await p.fill('#e-s2', SENHA); await p.click('#entrada .forte'); await p.waitForSelector('#e-cod', { timeout: 20000 }); await acabarCodigo(p); await p.waitForSelector('#seguranca'); assert.equal(await p.locator('[data-editcat=super]').count(), 0);
   await p.setInputFiles('#copia', copia); await p.waitForSelector('#e-s'); await entrar(p, OUTRA); await p.waitForSelector('text=Não está certa', { timeout: 20000 }); await entrar(p); await aviso('Cópia reposta');
-  await p.click('nav a[href="#investimentos"]'); await p.waitForSelector('#invtot'); assert.match((await p.textContent('#invtot')).replace(/\s/g, ' '), /800,00 €/);
+  await p.click('nav a[href="#investimentos"]'); await p.waitForSelector('#invtot'); assert.match((await p.textContent('#invtot')).replace(/\s/g, ' '), /800,00 €.*com 8,00 € de dividendos/);
   await app.close();
 
   // Bloqueio por inatividade
