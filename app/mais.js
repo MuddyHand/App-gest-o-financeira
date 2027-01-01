@@ -11,11 +11,11 @@ globalThis.criarMais = c => {
   const orcAnual = () => c.docs.cats?.c?._total?.oa || 0;
 
   /* Um só diálogo para todos os formulários deste ficheiro. guardar() devolve o texto de um erro, ou nada se ficou guardado. */
-  function formulario({ titulo, campos, botao = 'Guardar', apagar, guardar, largo }) {
+  function formulario({ titulo, campos, botao = 'Guardar', apagar, abrir, guardar, largo }) {
     const d = $('dmais'); d.classList.toggle('largo', !!largo); d.innerHTML = `<form method="dialog" novalidate><h2 id="dmais-t">${esc(titulo)}</h2>${campos}<p class="erro" role="alert"></p><div class="botoes">${apagar ? `<button type="button" class="perigo" data-x="apagar">${esc(apagar.nome)}</button>` : ''}<span></span><button type="button" class="leve" data-x="fechar">Cancelar</button><button class="forte">${botao}</button></div></form>`;
     const f = d.firstChild, erro = t => f.querySelector('.erro:last-of-type').textContent = t; let ocupado = false;
     const correr = async g => { if (ocupado) return; ocupado = true; erro(''); try { const e = await g(); if (e) erro(e); else d.close(); } finally { ocupado = false; } };
-    f.onsubmit = e => { e.preventDefault(); correr(guardar); }; f.onclick = e => { const x = e.target.dataset.x; if (x === 'fechar') d.close(); else if (x === 'apagar') correr(apagar.fazer); };
+    f.onsubmit = e => { e.preventDefault(); correr(guardar); }; f.onclick = e => { const x = e.target.dataset.x; if (x === 'fechar') d.close(); else if (x === 'apagar') correr(apagar.fazer); else if (x === 'abrir' && !ocupado) abrir(); };
     if (!d.open) d.showModal(); return f;
   }
   const falhou = 'Não consegui guardar. Tenta outra vez.', gravar = async (mud, txt) => await aplicar(mud, txt) ? '' : falhou;
@@ -35,16 +35,16 @@ globalThis.criarMais = c => {
   const movsDe = b => c.movs.filter(m => !m.pm && L.conta(m) === b), importsDe = b => c.imports.filter(i => i.b === b);
   function cartaoContas() {
     const v = osSaldos();
-    return `<section class="cartao" id="contas"><div class="cab"><div><h2>Contas</h2><p class="nota">Podes ter várias no mesmo banco, por exemplo à ordem, poupança e a prazo. Carrega numa para mudar o nome ou indicar o saldo inicial.</p></div><button type="button" class="forte" data-novaconta>Nova conta</button></div><div>${v.map(x => `<div class="mov simples"><button type="button" data-conta="${esc(x.b)}"><span class="d">${esc(x.b)}</span><span class="val">${x.v === null ? 'Indicar saldo' : eur(x.v)}</span><small>${[c.bancoDe(x.b) !== x.b && c.bancoDe(x.b), plural(movsDe(x.b).length, 'movimento', 'movimentos')].filter(Boolean).map(esc).join(' · ')}</small></button></div>`).join('') || '<p class="nota">Ainda não tens contas. Aparecem aqui quando inserires um extrato ou criares uma.</p>'}</div></section>`;
+    return `<section class="cartao" id="contas"><div class="cab"><div><h2>Contas</h2><p class="nota">Podes ter várias no mesmo banco, por exemplo à ordem, poupança e a prazo. Carrega numa para mudar o nome, indicar o saldo inicial ou eliminar.</p></div><button type="button" class="forte" data-novaconta>Nova conta</button></div><div>${v.map(x => `<div class="mov simples"><button type="button" data-conta="${esc(x.b)}"><span class="d">${esc(x.b)}</span><span class="val">${x.v === null ? 'Indicar saldo' : eur(x.v)}</span><small>${[c.bancoDe(x.b) !== x.b && c.bancoDe(x.b), plural(movsDe(x.b).length, 'movimento', 'movimentos')].filter(Boolean).map(esc).join(' · ')}</small></button></div>`).join('') || '<p class="nota">Ainda não tens contas. Aparecem aqui quando inserires um extrato ou criares uma.</p>'}</div></section>`;
   }
   /* Saldo inicial: um valor num dia, sem movimento. Guarda-se no mesmo sítio do saldo acertado à mão. */
   function abrirConta(b = '') {
-    const reg = lista('contas', 'k').find(x => x.n === b), mao = lista('saldos', 's').find(y => y.b === b), vazia = b && !movsDe(b).length && !importsDe(b).length, bk = b ? c.bancoDe(b) : '';
+    const reg = lista('contas', 'k').find(x => x.n === b), mao = lista('saldos', 's').find(y => y.b === b), bk = b ? c.bancoDe(b) : '';
     formulario({
-      titulo: b ? 'Editar conta' : 'Nova conta', apagar: vazia && { nome: 'Eliminar', fazer: () => gravar([...(reg ? [['contas', 'k', reg.id, null]] : []), ...(mao ? [['saldos', 's', mao.id, null]] : [])], 'Conta eliminada.') },
+      titulo: b ? 'Editar conta' : 'Nova conta', abrir: () => eliminarConta(b),
       campos: `<label>Nome<input id="k-n" autocomplete="off" maxlength="40" placeholder="Por exemplo, CGD Poupança" value="${esc(b)}"></label><label>Banco<select id="k-bk">${op('', 'Nenhum', bk)}${[...new Set([...c.bancos, bk])].filter(Boolean).map(x => op(x, x, bk)).join('')}</select></label>
         <div class="dois"><label>Saldo inicial<input id="k-v" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${mao ? campoEur(mao.v) : ''}"></label><label>No fim do dia<input id="k-d" type="date" value="${mao?.d || L.iso(new Date())}"></label></div>
-        <p class="nota">O saldo não cria nenhum movimento nem conta como receita. Os movimentos com data posterior somam-se a ele. Se um extrato trouxer um saldo mais recente, vale o do extrato.</p>`,
+        <p class="nota">O saldo não cria nenhum movimento nem conta como receita. Os movimentos com data posterior somam-se a ele. Se um extrato trouxer um saldo mais recente, vale o do extrato.</p>${b ? LIGA_ELIMINAR : ''}`,
       guardar: async () => {
         const n = $('k-n').value.trim(), t = $('k-v').value.trim(), v = t ? lerSaldo(t) : null, d = $('k-d').value; if (!n) return 'Dá um nome à conta.'; if (n === '+') return 'Escolhe outro nome.';
         const igual = c.contasEmUso().find(x => x !== b && L.mesmaConta(n, [x]) === x); if (igual) return `Já tens uma conta com o nome ${igual}.`;
@@ -55,6 +55,35 @@ globalThis.criarMais = c => {
         return gravar(mud, 'Conta guardada.');
       },
     }); if (!b) $('k-n').focus();
+  }
+  /* Eliminar uma conta. Com movimentos, passam para outra ou apagam-se. O outro lado de uma transferência fica sempre na conta dele,
+     porque o dinheiro entrou ou saiu dela; só deixa de estar ligado. */
+  const LIGA_ELIMINAR = '<button type="button" class="link" data-x="abrir">Eliminar conta</button>';
+  function eliminarConta(b) {
+    const ms = c.movs.filter(m => L.conta(m) === b), dentro = new Set(ms.map(m => m.id)); ms.push(...c.movs.filter(m => m.pm && dentro.has(m.pm) && !dentro.has(m.id)));
+    const sai = new Set(ms.map(m => m.id)), is = importsDe(b), osMaos = lista('saldos', 's').filter(x => x.b === b), doc = m => 'm' + m.d.slice(0, 7), q = movsDe(b).length;
+    const pares = ms.map(m => c.movs.find(y => y.id === m.par && y.par === m.id)).filter(y => y && !sai.has(y.id)), tem = [q && plural(q, 'movimento', 'movimentos'), is.length && plural(is.length, 'extrato', 'extratos')].filter(Boolean).join(' e ');
+    const v = c.contas().filter(x => x !== b && !(is.length && x === 'Dinheiro'));
+    formulario({
+      titulo: `Eliminar ${b}?`, botao: 'Eliminar',
+      campos: tem ? `<p>Tem ${tem}.</p><label>O que fazer com ${q === 1 ? 'o movimento' : 'os movimentos'}<select id="k-para">${op('', 'Escolhe', '')}${v.map(x => op('p' + x, `Passar para ${x}`, '')).join('')}${op('x', 'Apagar', '')}</select></label><p class="nota">Se passares para outra conta, os que já lá estiverem não se repetem.${pares.length ? ` ${pares.length === 1 ? 'Uma transferência está ligada' : `${pares.length} transferências estão ligadas`} a outra conta: o lado dessa conta mantém-se, para o saldo dela não mudar.` : ''}</p>` : '<p>Não tem movimentos. O saldo inicial sai com ela.</p>',
+      guardar: async () => {
+        const e = tem ? $('k-para').value : 'x', para = e[0] === 'p' ? e.slice(1) : ''; if (!e) return 'Escolhe o que fazer com os movimentos.';
+        const mud = lista('contas', 'k').filter(x => x.n === b).map(x => ['contas', 'k', x.id, null]); let fora = 0;
+        if (para) {
+          const rep = new Set(L.cruzar(ms.filter(m => m.b === b && !m.pm && !c.movs.some(y => y.pm === m.id)).map(m => ({ id: m.id, d: m.od, t: m.t, v: m.v, n: m.o })), c.movs.filter(m => m.b === para), para).repetidas.map(l => l.id)); fora = rep.size;
+          for (const m of ms) {
+            const par = pares.find(y => y.id === m.par), solta = par && (rep.has(m.id) || L.conta(par) === para);
+            mud.push([doc(m), 'movs', m.id, rep.has(m.id) ? null : { ...(m.b === b ? { b: para } : {}), ...(m.ct === b ? { ct: para } : {}), ...(solta ? { par: '' } : {}) }]); if (solta) mud.push([doc(par), 'movs', par.id, { par: '' }]);
+          }
+          mud.push(...is.map(i => ['imports', 'i', i.id, { b: para, bk: i.bk || c.bancoDe(b) }]));
+        } else mud.push(...ms.map(m => [doc(m), 'movs', m.id, null]), ...pares.map(y => [doc(y), 'movs', y.id, { par: '' }]), ...is.map(i => ['imports', 'i', i.id, null]));
+        // O saldo inicial só passa se a outra conta ainda não tiver nenhum
+        const semSaldo = para && (osSaldos().find(x => x.b === para)?.v ?? null) === null; mud.push(...osMaos.map(x => ['saldos', 's', x.id, semSaldo ? { b: para } : null]));
+        const r = await gravar(mud, `${b} eliminada.${para ? ` ${plural(q - fora, 'movimento passou', 'movimentos passaram')} para ${para}${fora ? `, e ${plural(fora, 'já lá estava', 'já lá estavam')}` : ''}.` : q ? ` ${plural(q, 'movimento apagado', 'movimentos apagados')}.` : ''}`);
+        if (!r) c.mudouNome(b, para); return r;
+      },
+    });
   }
   // Passar um extrato já inserido para outra conta. O que já lá estiver não fica repetido.
   function mudarExtrato(id) {
@@ -67,7 +96,7 @@ globalThis.criarMais = c => {
         const rep = new Set(L.cruzar(ms.map(m => ({ id: m.id, d: m.od, t: m.t, v: m.v, n: m.o })), c.movs.filter(m => m.b === para), para).repetidas.map(l => l.id)), doc = m => 'm' + m.d.slice(0, 7), mud = [];
         for (const m of ms) {
           const par = c.movs.find(y => y.id === m.par && y.par === m.id), fica = !rep.has(m.id) || c.movs.some(y => y.pm === m.id), solta = par && (!fica || L.conta(par) === para);
-          mud.push([doc(m), 'movs', m.id, fica ? { b: para, ...(solta ? { par: '' } : {}) } : null]); if (solta) mud.push([doc(par), 'movs', par.id, par.b ? { par: '' } : null]);
+          mud.push([doc(m), 'movs', m.id, fica ? { b: para, ...(solta ? { par: '' } : {}) } : null]); if (solta) mud.push([doc(par), 'movs', par.id, { par: '' }]);
         }
         mud.push(['imports', 'i', id, { b: para, bk: i.bk || c.bancoDe(i.b) }]); if (!c.contasEmUso().includes(para)) mud.push(['contas', 'k', novoId(), { n: para, bk: i.bk || c.bancoDe(i.b) }]);
         return gravar(mud, `Extrato passado para ${para}. Se faltar algum movimento, insere outra vez o mesmo ficheiro: os que já lá estão não se repetem.`);
@@ -95,8 +124,8 @@ globalThis.criarMais = c => {
   function abrirSaldo(b) {
     const x = osSaldos().find(y => y.b === b), mao = lista('saldos', 's').find(y => y.b === b);
     formulario({
-      titulo: `Saldo: ${b}`, apagar: mao && { nome: x?.ext ? 'Usar o do extrato' : 'Retirar saldo', fazer: () => gravar([['saldos', 's', mao.id, null]], x?.ext ? 'A usar o saldo do extrato.' : 'Saldo retirado.') },
-      campos: `<p class="nota">${x?.ext ? 'O saldo contabilístico vem do último extrato que inseriste. Se o banco já mostra outro valor, escreve-o aqui. Um extrato mais recente volta a ter prioridade.' : 'Escreve quanto tinhas no fim do dia que indicares. Os movimentos com data posterior somam-se a esse valor.'}</p><label>Saldo em euros<input id="k-v" class="valor" inputmode="decimal" autocomplete="off" value="${x?.v != null ? campoEur(x.v) : ''}"></label><label>No fim do dia<input id="k-d" type="date" value="${L.iso(new Date())}"></label>`,
+      titulo: `Saldo: ${b}`, apagar: mao && { nome: x?.ext ? 'Usar o do extrato' : 'Retirar saldo', fazer: () => gravar([['saldos', 's', mao.id, null]], x?.ext ? 'A usar o saldo do extrato.' : 'Saldo retirado.') }, abrir: () => eliminarConta(b),
+      campos: `<p class="nota">${x?.ext ? 'O saldo contabilístico vem do último extrato que inseriste. Se o banco já mostra outro valor, escreve-o aqui. Um extrato mais recente volta a ter prioridade.' : 'Escreve quanto tinhas no fim do dia que indicares. Os movimentos com data posterior somam-se a esse valor.'}</p><label>Saldo em euros<input id="k-v" class="valor" inputmode="decimal" autocomplete="off" value="${x?.v != null ? campoEur(x.v) : ''}"></label><label>No fim do dia<input id="k-d" type="date" value="${L.iso(new Date())}"></label>${LIGA_ELIMINAR}`,
       guardar: async () => {
         const t = $('k-v').value.trim(), neg = /^[-−]/.test(t), v = L.lerValor(t.replace(/^[-−]/, '')), d = $('k-d').value; if (v === null) return MAU; if (!L.valida(d) || d > L.iso(new Date())) return 'Escolhe uma data até hoje.';
         return gravar([['saldos', 's', mao?.id || novoId(), { b, v: neg ? -v : v, d }]], 'Saldo guardado.');

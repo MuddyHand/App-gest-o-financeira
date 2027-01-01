@@ -16,6 +16,7 @@ const filtro = { q: '', c: '', d: '', t: '', b: '', p: 'mes', de: '', ate: '' };
 // ---------- Dados ----------
 let ids = new Map();
 // O outro lado de uma transferência entre contas próprias
+let catVisa = 'visa';
 const parDe = m => { const x = m?.par && ids.get(m.par); return x && x.par === m.id ? x : null; };
 // Pagamento do cartão desmembrado: as compras guardam o id do pagamento em pm
 const comprasDe = m => m.c === L.CARTAO ? movs.filter(x => x.pm === m.id) : [], pagamentoDe = m => (m.pm && ids.get(m.pm)) || null;
@@ -29,7 +30,9 @@ function receber(d) {
   const base = L.CATEGORIAS.map(x => ({ ...x, ob: globalThis.Planos.OBRIGATORIAS.has(x.id) ? 1 : 0, gr: globalThis.Planos.GRUPO_DE[x.id] || '', ...c[x.id] })).filter(x => !x.x);
   limite = c._total?.l || 0;
   const extra = Object.entries(c).filter(([id, v]) => v?.nome && v.t && !v.x && !L.CATEGORIAS.some(x => x.id === id)).map(([id, v]) => ({ id, ...v }));
-  cats = [...base, ...extra];
+  // Se já criou uma categoria para o Visa, a da app não aparece, a não ser que já tenha movimentos
+  const dele = extra.find(x => x.t === 'd' && L.eVisa(x.nome)), usada = movs.some(m => m.c === 'visa'); catVisa = dele && !usada ? dele.id : 'visa';
+  cats = [...(catVisa === 'visa' ? base : base.filter(x => x.id !== 'visa')), ...extra];
   dic = limpos(d.dic?.r).map(([id, e]) => ({ ...e, id })).sort((a, b) => (a.n || a.o).localeCompare(b.n || b.o, 'pt'));
   imports = limpos(d.imports?.i).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.em < b.em ? 1 : -1);
   if (!mes) { const hoje = L.iso(new Date()).slice(0, 7); const com = movs.find(m => m.d.slice(0, 7) <= hoje); mes = com ? com.d.slice(0, 7) : hoje; }
@@ -110,7 +113,7 @@ async function importar(ficheiros) {
       const conta = await contaDoExtrato(f.name, r); if (!conta) { erros.push(`${f.name} não foi introduzido.`); continue; }
       const bk = r.banco || bancoDe(conta), nova = !contasEmUso().includes(conta) && conta !== bk;
       if (!r.fiavel || r.banco === 'Outro banco') { linhas = await rever(f.name, r); revisto = true; if (!linhas) { erros.push(`${f.name} não foi introduzido.`); continue; } }
-      const x = L.cruzar(linhas, movs, conta), g = novoId(), adivinha = L.criarAdivinho(dic, eliminadas());
+      const x = L.cruzar(linhas, movs, conta), g = novoId(), adivinha = L.criarAdivinho(dic, eliminadas(), catVisa);
       const novos = x.novas.map((l, i) => { const s = adivinha(l.n, l.t); return { id: g + i.toString(36).padStart(3, '0'), d: l.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: conta, c: s.c, a: s.e ? 2 : 1, g }; });
       novos.forEach(m => idsNovos.add(m.id));
       const ligados = x.ligadas.map(({ linha, mov }) => ({ ...mov, od: linha.d, o: linha.n, b: conta }));
@@ -384,7 +387,7 @@ function listaDic() {
   return v.map(e => `<div class="mov"><button type="button" data-dic="${esc(e.id)}">${I.categoria(e.c)}<span class="d">${esc(e.n || e.o)}</span><span class="val">${esc(nomeCat(e.c))}</span><small>${!e.s && !e.x && L.transferencia(e.k) ? 'Transferência, pergunta sempre · ' : ''}${e.x ? 'Contém: ' : ''}${esc(e.k)} · ${e.t === 'r' ? 'Receita' : 'Despesa'}</small></button></div>`).join('') || '<p class="nota">Nada encontrado.</p>';
 }
 const mais = globalThis.criarMais({
-  get regra() { return regra(); }, bancos: L.CONTAS.filter(x => x !== 'Dinheiro'), bancoDe: b => bancoDe(b), contas: () => contas(), contasEmUso: () => contasEmUso(), mudouNome: (a, b) => { if (filtro.b === a) filtro.b = b; },
+  get regra() { return regra(); }, bancos: L.CONTAS.filter(x => x !== 'Dinheiro'), bancoDe: b => bancoDe(b), contas: () => contas(), contasEmUso: () => contasEmUso(), mudouNome: (a, b) => { if (filtro.b === a) { filtro.b = b; desenhar(); } },
   get docs() { return docs; }, get movs() { return movs; }, get cats() { return cats; }, get imports() { return imports; }, get mes() { return mes; },
   esc, eur, campoEur, plural, nomeMes, dataF, dataCurta, op, avisar, aplicar, novoId, nomeCat, navMes, avisoExemplo, desenhar: () => desenhar(), irPara: h => irPara(h),
 });
@@ -602,8 +605,8 @@ function desmembrar(m, nome, r) {
       <div class="numeros"><span>Saiu da conta<b>${eur(m.v)}</b></span><span>Total do cartão<b id="k-soma"></b></span><span>Diferença<b id="k-dif"></b></span></div><p class="nota" id="k-nota"></p><button type="button" class="link" id="k-rel">Ver relatório sem dados pessoais</button>`,
     guardar: async () => {
       if (L.somaCartao(ls) !== m.v) return 'O total do cartão ainda não é igual ao que saiu da conta. Não alterei nada.';
-      const g = novoId(), adivinha = L.criarAdivinho(dic, eliminadas());
-      const novos = ls.filter(l => l.fica).map((l, i) => { const s = adivinha(l.n, l.t), c = s.c === L.PROPRIAS ? L.SEM : s.c; return { id: g + i.toString(36).padStart(3, '0'), d: m.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: '', ct: VISA, pm: m.id, c, a: s.e ? 2 : 1, g: '' }; });
+      const g = novoId(), adivinha = L.criarAdivinho(dic, eliminadas(), catVisa);
+      const novos = ls.filter(l => l.fica).map((l, i) => { const s = adivinha(l.n, l.t), c = s.c === L.PROPRIAS || s.c === catVisa ? L.SEM : s.c; return { id: g + i.toString(36).padStart(3, '0'), d: m.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: '', ct: VISA, pm: m.id, c, a: s.e ? 2 : 1, g: '' }; });
       const txt = `Pagamento desmembrado em ${plural(novos.length, 'movimento', 'movimentos')}.`, ok = await aplicar([...mudaMov(m, { ...m, c: L.CARTAO, c0: m.c, a: 0 }), ...novos.flatMap(x => mudaMov(null, x))], txt);
       if (!ok) return 'Não consegui guardar. Tenta outra vez.'; const volta = desfazer, q = new Set(novos.map(x => x.id));
       setTimeout(() => perguntar(x => q.has(x.id), txt, () => avisar(txt, volta))); return '';
@@ -663,7 +666,7 @@ $('fmov').onsubmit = async e => {
   }
   let c = m0?.c === L.CARTAO ? m0.c : $('f-c').value; const n = $('f-n').value.trim();
   let a = m0 && m0.c === c ? m0.a : 0;
-  if (!m0 && c === L.SEM && n) { c = L.criarAdivinho(dic, eliminadas())(n, t).c; a = 1; }
+  if (!m0 && c === L.SEM && n) { c = L.criarAdivinho(dic, eliminadas(), catVisa)(n, t).c; a = 1; }
   const m = { ...(m0 || { id: novoId(), od: d, o: '', b: '', g: '' }), d, t, v, c, a, ct, par: '', n: n || (c === L.SEM ? 'Sem descrição' : nomeCat(c)) };
   const lembrar = !!m.o && $('f-l').checked; if (m0 && (lembrar || m.c !== m0.c || m.n !== m0.n)) m.a = lembrar ? 2 : 0;
   // Deixou de ser transferência: o outro lado fica por categorizar se veio de um extrato; se foi escrito à mão, sai

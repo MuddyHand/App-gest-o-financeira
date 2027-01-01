@@ -277,3 +277,9 @@ test('receitas no mês seguinte: passagem de ano, só algumas categorias, rendim
   eq(P.metaMes({ pc: 1000 }, t, '2027-01', '2027-01'), { v: 20300, rend: 203000, est: false }); eq(P.metaMes({ pc: 1000 }, P.porMes(ms, '*'), '2027-02', '2027-01').est, true);
   const s = P.porMes([mv('2026-10-03', 'd', 5000, 'rest'), mv('2026-10-28', 'r', 90000, 'sal')], '*'); s['2026-11'].des = 10000; eq(P.comEntradas(s, '2026-12'), ['2026-11']);
 });
+test('pagamento do Visa: categoria própria, sem apanhar compras, e a do utilizador tem prioridade', () => {
+  const g = L.criarAdivinho([]), c = s => g(s, 'd').c;
+  eq(['PAGAMENTO CARTAO VISA', 'Cartão Visa 1234', 'PAG. CARTAO CREDITO ****1234', 'PAG CARTAO 12/2026', 'COBRANCA EXTRATO CARTAO'].map(c), Array(5).fill('visa'));
+  eq(['COMPRA VISA LOJA QWERTY', 'PAGAMENTO COM CARTAO LOJA', 'DEBITO CARTAO', 'CREDITO DE MONTEPIO'].map(c), Array(4).fill('x')); eq([c('ANUIDADE CARTAO VISA'), c('COMPRA CARTAO VISA CONTINENTE'), g('PAGAMENTO CARTAO VISA', 'r').c], ['banco', 'super', 'x']);
+  eq([L.criarAdivinho([], new Set(), 'meu')('CARTAO VISA', 'd').c, L.criarAdivinho([], new Set(['visa']))('CARTAO VISA', 'd').c, ['Cartão Visa', 'visa', 'Cartões Visa', 'Vistas'].map(L.eVisa)], ['meu', 'x', [true, true, true, false]]);
+});

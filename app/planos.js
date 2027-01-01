@@ -4,7 +4,7 @@
   const mediana = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return !s.length ? 0 : s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
   const OBRIGATORIAS = new Set(['casa', 'creditos', 'banco', 'saude']);
   const GRUPOS = { ess: 'Essenciais', vida: 'Estilo de vida', outros: 'Outras' };
-  const GRUPO_DE = { super: 'ess', casa: 'ess', transp: 'ess', saude: 'ess', educ: 'ess', banco: 'ess', creditos: 'ess', rest: 'vida', lazer: 'vida', compras: 'vida', levant: 'outros', outd: 'outros' };
+  const GRUPO_DE = { super: 'ess', casa: 'ess', transp: 'ess', saude: 'ess', educ: 'ess', banco: 'ess', creditos: 'ess', rest: 'vida', lazer: 'vida', compras: 'vida', levant: 'outros', visa: 'outros', outd: 'outros' };
 
   /* Receitas que contam no mês seguinte: o ordenado entra no fim do mês e serve para o outro. regra: '' (não), '*' (todas) ou ids de
      categorias separados por vírgulas. Só muda o mês em que contam: d passa a ser o dia 1 do mês seguinte e dr guarda a data verdadeira. */

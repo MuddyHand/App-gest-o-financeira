@@ -19,7 +19,7 @@ Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de 
 - Em **Movimentos**, "Selecionar" permite apagar vários de uma vez, ou todos os que passam nos filtros.
 - Transferências entre dois dos teus bancos não contam como despesa nem receita.
 - O ActivoBank entra em Excel (`.xlsx`, `.xls` ou `.csv`), com as colunas Data Lanc., Data Valor, Descrição, Valor e Saldo. Se o ficheiro não disser o banco, a app pergunta a conta. Macros, fórmulas e ligações do ficheiro nunca correm.
-- **Cartão de crédito:** no pagamento mensal que sai da conta, "Desmembrar com o extrato do cartão" troca-o pelas compras, se o total bater certo. As compras contam no dia do pagamento, e a data de cada uma fica à vista. O pagamento continua a contar para o saldo, mas não como despesa. Dá para anular. Lê o extrato do cartão do Banco Montepio em PDF, e conta só as colunas em euros.
+- **Cartão de crédito:** o pagamento mensal fica sozinho na categoria "Cartão Visa". No pagamento mensal que sai da conta, "Desmembrar com o extrato do cartão" troca-o pelas compras, se o total bater certo. As compras contam no dia do pagamento, e a data de cada uma fica à vista. O pagamento continua a contar para o saldo, mas não como despesa. Dá para anular. Lê o extrato do cartão do Banco Montepio em PDF, e conta só as colunas em euros.
 - PDFs digitalizados (imagem) não são lidos.
 
 **Os formatos foram testados só com extratos inventados**, feitos a partir de exemplos do aspeto das tabelas. Se um extrato não for bem lido, a app cria um relatório em que letras e números são trocados por A e 9.
@@ -29,7 +29,7 @@ Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de 
 - **Objetivos:** poupança mensal e anual, em euros ou em percentagem do rendimento do mês. Na anual, a app reparte o que falta pelos meses, com mais peso nos meses em que costuma sobrar mais, e deixa fixar valores. Alertas por categoria, grupo ou total, por mês ou ano, em euros, em percentagem do rendimento ou do orçamento anual.
 - **Tendências:** evolução por categoria ou grupo e sugestões de poupança. As despesas marcadas como obrigatórias ficam de fora das sugestões.
 - **Saldo por conta:** o do último extrato, mais os movimentos que entraram depois. Pode ser acertado à mão.
-- **Várias contas no mesmo banco:** cada uma com nome, saldo e filtro próprios. Ao inserir um extrato, a app reconhece a conta pelo número ou pergunta. Um extrato já inserido pode passar para outra conta, em Categorias.
+- **Várias contas no mesmo banco:** cada uma com nome, saldo e filtro próprios. Ao inserir um extrato, a app reconhece a conta pelo número ou pergunta. Um extrato já inserido pode passar para outra conta, em Categorias. Ao eliminar uma conta, os movimentos passam para outra ou são apagados.
 - **Saldo inicial:** um valor e uma data por conta, sem criar movimento. Um extrato com saldo mais recente prevalece.
 - **Receitas no mês seguinte:** opção, desligada de início, para quem recebe no fim do mês. Muda o Resumo por mês ou ano, objetivos, tendências e alertas; não muda datas nem saldos.
 - **Entre contas próprias:** cada transferência são dois movimentos ligados, a saída de uma conta e a entrada na outra. Mexe nos dois saldos e não conta como receita nem despesa.

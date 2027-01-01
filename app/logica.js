@@ -5,7 +5,7 @@
     ['super', 'd', 'Supermercado'], ['casa', 'd', 'Casa e contas'], ['transp', 'd', 'Transportes'],
     ['rest', 'd', 'Restaurantes e cafés'], ['saude', 'd', 'Saúde'], ['compras', 'd', 'Compras'],
     ['lazer', 'd', 'Lazer e subscrições'], ['educ', 'd', 'Educação'], ['banco', 'd', 'Banco e impostos'],
-    ['creditos', 'd', 'Créditos e seguros'], ['levant', 'd', 'Levantamentos'], ['outd', 'd', 'Outras despesas'],
+    ['creditos', 'd', 'Créditos e seguros'], ['levant', 'd', 'Levantamentos'], ['visa', 'd', 'Cartão Visa'], ['outd', 'd', 'Outras despesas'],
     ['sal', 'r', 'Salário'], ['reemb', 'r', 'Reembolsos'], ['juros', 'r', 'Juros e rendimentos'], ['outr', 'r', 'Outras receitas'],
   ].map(([id, t, nome]) => ({ id, t, nome }));
   // Categorias que servem para os dois lados
@@ -14,8 +14,14 @@
   const neutra = c => c === PROPRIAS || c === CARTAO;
   const ESPECIAIS = [{ id: SEM, t: '', nome: 'Por categorizar' }, { id: PROPRIAS, t: '', nome: 'Entre contas próprias' }, { id: CARTAO, t: '', nome: 'Pagamento do cartão' }];
 
+  /* O pagamento mensal do cartão de crédito, numa linha só. Só quando o texto não diz mais nada: com o nome de uma loja, é uma compra. */
+  const pagaCartao = s => { const p = s.replace(/[^A-Z]+/g, ' ').trim(); return /^((PAG|PAGTO|PAGAMENTO|PAGAMENTOS|LIQUIDACAO|COBRANCA|DEB|DEBITO|DIRETO|DIRECTO|EXTRATO|EXTRACTO|SALDO|DE|DO|DA|N|X+|CARTAO|CARTOES|CRED|CREDITO|VISA|MASTERCARD|CLASSIC|GOLD|PREMIER|MONTEPIO|CGD|BCP)( |$))+$/.test(p) && /VISA|MASTERCARD|CARTA?O\w* (DE )?CRED|(PAG|LIQUIDACAO|COBRANCA|EXTRA).* CART/.test(p); };
+  // A categoria "Cartão Visa" que o utilizador já tenha criado serve no lugar da da app
+  const eVisa = nome => /^((CARTAO|CARTOES)( DE CREDITO)? )?VISA$/.test(nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim());
+
   // Ordem importa: a primeira regra que acerta ganha
   const REGRAS_D = [
+    ['visa', { test: pagaCartao }],
     ['rest', /UBER ?\*? ?EATS|GLOVO|BOLT ?FOOD|MC ?DONALD|BURGER|KFC|PIZZ|RESTAURANTE|\bCAFE|PASTELARIA|PADARIA|CERVEJARIA|STARBUCKS|TASCA|SUSHI/],
     ['super', /CONTINENTE|MODELO|PINGO DOCE|\bLIDL|\bALDI\b|AUCHAN|MERCADONA|INTERMARCHE|MINIPRECO|SUPERMERCADO|\bSPAR\b|\bMEU SUPER|TALHO|FRUTARIA/],
     ['saude', /FARMACIA|HOSPITAL|CLINICA|\bCUF\b|LUZ SAUDE|LUSIADAS|WELLS|DENTAL|DENTARIA|OPTICA|LABORATORIO/],
@@ -69,7 +75,8 @@
      s diz que o utilizador escolheu aplicá-la sempre; sem isso (nem x), não se usa em transferências.
      O que está na biblioteca vale mais do que as regras da app. Devolve {c, n, e}: categoria, descrição e associação usada. */
   // fora: categorias eliminadas, que as regras da app deixam de usar
-  function criarAdivinho(dic, fora = new Set()) {
+  // visa: a categoria a usar nos pagamentos do cartão
+  function criarAdivinho(dic, fora = new Set(), visa = 'visa') {
     const exatas = new Map(dic.map(e => [e.t + e.k, e]));
     const contem = dic.filter(e => e.x).sort((a, b) => b.k.length - a.k.length);
     return (desc, t) => {
@@ -78,7 +85,7 @@
       if (e && transferencia(desc) && !e.s && !e.x) return { c: SEM, n: '', e: '' };
       if (e) return { c: e.c, n: e.n, e: e.id };
       const s = norm(desc);
-      const c = (t === 'd' ? REGRAS_D : REGRAS_R).find(([, r]) => r.test(s))?.[0] ?? SEM; return { c: fora.has(c) ? SEM : c, n: '', e: '' };
+      const c = (t === 'd' ? REGRAS_D : REGRAS_R).find(([, r]) => r.test(s))?.[0] ?? SEM; return { c: c === 'visa' && visa !== 'visa' ? visa : fora.has(c) ? SEM : c, n: '', e: '' };
     };
   }
 
@@ -186,5 +193,5 @@
     ...movs.map(m => [m.d, m.t === 'r' ? 'Receita' : 'Despesa', (m.t === 'd' ? '-' : '') + (m.v / 100).toFixed(2).replace('.', ','),
       ...[nomeCat(m.c), m.n, conta(m)].map(csvCampo)].join(';'))].join('\r\n');
 
-  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, CARTAO, neutra, numeroConta, mesmoNumero, outraConta, prepararCartao, somaCartao, norm, chave, lerValor, transferencia, iso, diaNum, valida, somaMes, CONTAS, conta, mesmaConta, criarAdivinho, cruzar, acharPares, candidatos, entreContas, totais, intervalos, acumulado, paraCsv };
+  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, CARTAO, eVisa, neutra, numeroConta, mesmoNumero, outraConta, prepararCartao, somaCartao, norm, chave, lerValor, transferencia, iso, diaNum, valida, somaMes, CONTAS, conta, mesmaConta, criarAdivinho, cruzar, acharPares, candidatos, entreContas, totais, intervalos, acumulado, paraCsv };
 })();
