@@ -117,3 +117,8 @@ input.fixo{width:120px!important;text-align:end;margin-inline-start:auto;display
 .bancos button{display:grid;grid-template-columns:minmax(0,1fr) auto;text-align:start;background:none;padding:6px;margin-inline:-6px}.bancos button:hover{background:var(--campo)}#c-extra{display:grid;gap:8px}
 #mapa{position:relative;height:clamp(300px,46vw,520px)}#mapa button{position:absolute;min-height:0;padding:0;border-radius:3px;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow:hidden;line-height:1.15;white-space:nowrap}#mapa button:hover,#mapa button:focus-visible{outline:2px solid var(--ink);outline-offset:0;z-index:1}#mapa b{font-weight:600;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis}#mapa .setor{position:absolute;height:24px;line-height:24px;font-size:13px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .escala{display:flex;font-size:12px;color:var(--sub);text-align:center}.escala span{width:34px;white-space:nowrap}.escala i{display:block;height:10px}
+
+/* Escolher vários movimentos */
+.barrasel{position:sticky;top:8px;z-index:2;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between;background:var(--campo);border-radius:12px;padding:8px 8px 8px 16px;margin-bottom:12px;box-shadow:var(--sombra)}.barrasel .acoes{align-items:center;gap:4px 16px}
+.apagar{background:light-dark(#b3261e,#c0392f);color:#fff;font-weight:600}.apagar:disabled{opacity:.45;cursor:default}
+.caixa{background:none;border:2px solid light-dark(#aeb5c4,#5c647a)}.caixa svg{visibility:hidden;stroke-width:2.6}[aria-checked=true] .caixa{background:var(--forte);border-color:var(--forte)}[aria-checked=true] .caixa svg{visibility:visible}

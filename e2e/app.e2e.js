@@ -132,6 +132,14 @@ async function abrir(mais = {}) {
   await eliminar(); assert.equal(await p.locator('[data-editcat=super]').count(), 0); await p.click('#anular'); await aviso('Anulado'); assert.equal(await quantos('super'), antesS); await p.selectOption('#fc', '');
   await eliminar(); assert.equal(await quantos('compras'), antesC + antesS); await p.selectOption('#fc', '');
 
+  // Apagar em bloco: só o que passa nos filtros, com confirmação, e dá para anular
+  const todos = await quantos(''); await p.selectOption('#ft', 'd'); const comp = await p.locator('#lista .mov').count(); assert.ok(comp > 1 && comp < todos, `${comp} de ${todos}`);
+  await p.click('[data-selecionar]'); assert.equal(await p.isDisabled('[data-apagarsel]'), true); await p.click('[data-seltodos]'); assert.match(await txt('#barrasel'), new RegExp(`^${comp} movimentos escolhidos`)); await p.screenshot({ path: path.join(pasta, '15-selecao.png') });
+  await p.click('[data-apagarsel]'); assert.match(await txt('#dmais-t'), new RegExp(`Apagar ${comp} movimentos`)); await p.click('#dmais [data-x=fechar]'); assert.equal(await p.locator('#lista .mov').count(), comp);
+  await p.click('[data-apagarsel]'); await guardar(); await aviso('apagados'); assert.equal(await p.locator('#lista .mov').count(), 0); await p.selectOption('#ft', ''); assert.equal(await quantos(''), todos - comp); await p.click('#anular'); await aviso('Anulado'); assert.equal(await quantos(''), todos);
+  // Mudar de filtro larga os escolhidos que deixam de se ver
+  await p.click('[data-selecionar]'); await p.click('[data-seltodos]'); await p.selectOption('#ft', 'd'); assert.match(await txt('#barrasel'), new RegExp(`^${comp} `)); await p.locator('[data-sel]').first().click(); assert.match(await txt('#barrasel'), new RegExp(`^${comp - 1} `)); await p.click('[data-selecionar]'); await p.selectOption('#ft', '');
+
   // Cópia cifrada, mudar a palavra-passe, bloquear, e repor a cópia feita com a palavra-passe antiga
   await p.click('a[href="#categorias"]'); await p.waitForSelector('#seguranca .nota:last-child'); await p.locator('#seguranca').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(pasta, '11-seguranca.png') });
   const copia = path.join(pasta, 'c.cofre'); fs.writeFileSync(copia, await p.evaluate(() => globalThis.disco.copia())); assert.doesNotMatch(fs.readFileSync(copia, 'utf8'), /NETFLIX/i);

@@ -16,6 +16,7 @@ Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de 
 - Repetir um extrato, ou inserir dois com dias em comum, não duplica movimentos.
 - Quando entra um movimento que a app não reconhece, pergunta a categoria e a descrição. A resposta fica na **Biblioteca** e é usada nos extratos seguintes.
 - Nas transferências a app pergunta uma a uma, porque a mesma pessoa pode corresponder a coisas diferentes. Editar um movimento só muda esse, a não ser que peças para aplicar aos outros.
+- Em **Movimentos**, "Selecionar" permite apagar vários de uma vez, ou todos os que passam nos filtros.
 - Transferências entre dois dos teus bancos não contam como despesa nem receita.
 - PDFs digitalizados (imagem) não são lidos.
 

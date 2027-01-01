@@ -274,16 +274,34 @@ const avisoExemplo = () => armazem?.modo === 'exemplo' ? '<div class="faixa-exem
 const linhaMov = (m, comData) => `<div class="mov"><button type="button" data-mov="${esc(m.id)}">${I.categoria(m.c)}<span class="d">${esc(m.n)}</span><span class="val">${m.t === 'r' ? '+' : '−'}${eur(m.v)}</span><small>${[comData && dataF(m.d, { day: 'numeric', month: 'short' }), nomeCat(m.c), m.b].filter(Boolean).map(esc).join(' · ')}</small></button>
   ${!comData && m.c === L.SEM ? `<select id="s-${esc(m.id)}" data-escolher="${esc(m.id)}" aria-label="Categoria de ${esc(m.n)}">${opcoes(m.t, m.c)}</select>` : ''}</div>`;
 function movimentos() {
-  return `<div class="larg corpo">${avisoExemplo()}<div class="cab"><h1>Movimentos</h1><div class="acoes"><button type="button" data-novo>Novo movimento</button><button type="button" class="forte" data-importar>Inserir extratos</button></div></div>${barraFiltros()}<section class="cartao" style="gap:0">
+  return `<div class="larg corpo">${avisoExemplo()}<div class="cab"><h1>Movimentos</h1><div class="acoes">${movs.length ? `<button type="button" data-selecionar aria-pressed="${!!sel}">${sel ? 'Sair da seleção' : 'Selecionar'}</button>` : ''}<button type="button" data-novo>Novo movimento</button><button type="button" class="forte" data-importar>Inserir extratos</button></div></div>${barraFiltros()}<section class="cartao" style="gap:0">
     <div id="lista">${lista()}</div></section></div>`;
 }
 let mostrar = 200;
-function lista() {
+function filtrados() {
   const q = L.norm(filtro.q.trim());
-  const v = (q ? movs.filter(passa) : noPeriodo()).filter(m => (!q || L.norm(`${m.n} ${m.o} ${m.b} ${nomeCat(m.c)} ${campoEur(m.v)}`).includes(q)));
+  return (q ? movs.filter(passa) : noPeriodo()).filter(m => (!q || L.norm(`${m.n} ${m.o} ${m.b} ${nomeCat(m.c)} ${campoEur(m.v)}`).includes(q)));
+}
+// Seleção para apagar em bloco: null, ou os ids escolhidos. Só ficam escolhidos movimentos que passam nos filtros.
+let sel = null;
+function barraSel(v) {
+  const n = sel.size, todos = n === v.length;
+  return `<span role="status">${n ? plural(n, 'movimento escolhido', 'movimentos escolhidos') : 'Carrega nos movimentos que queres escolher'}</span><div class="acoes"><button type="button" class="link" data-seltodos>${todos ? 'Não escolher nenhum' : `Escolher ${v.length === 1 ? 'o que está' : `os ${v.length} que estão`} nestes filtros`}</button><button type="button" class="apagar" data-apagarsel${n ? '' : ' disabled'}>Apagar</button></div>`;
+}
+const linhaSel = m => `<div class="mov"><button type="button" role="checkbox" aria-checked="${sel.has(m.id)}" data-sel="${esc(m.id)}"><span class="ico caixa">${I.svg('M5 12.5l4.5 4.5L19 7.5')}</span><span class="d">${esc(m.n)}</span><span class="val">${m.t === 'r' ? '+' : '−'}${eur(m.v)}</span><small>${[nomeCat(m.c), m.b].filter(Boolean).map(esc).join(' · ')}</small></button></div>`;
+function apagarSel() {
+  const ms = movs.filter(m => sel?.has(m.id)); if (!ms.length) return; const t = L.totais(ms, true), ds = ms.map(m => m.d).sort(), txt = plural(ms.length, 'movimento', 'movimentos');
+  mais.formulario({
+    titulo: `Apagar ${txt}?`, botao: 'Apagar',
+    campos: `<p>${ds[0] === ds.at(-1) ? `De ${esc(dataCurta(ds[0]))}` : `De ${esc(dataCurta(ds[0]))} a ${esc(dataCurta(ds.at(-1)))}`}: receitas ${eur(t.rec)}, despesas ${eur(t.des)}.</p><p class="nota">Saem dos totais e dos gráficos. Se voltares a inserir o mesmo extrato, entram outra vez. O saldo por banco pode não mudar, porque vem do extrato.</p>`,
+    guardar: async () => { sel = null; if (await aplicar(ms.flatMap(m => mudaMov(m, null)), `${txt} ${ms.length === 1 ? 'apagado' : 'apagados'}.`)) return ''; sel = new Set(ms.map(m => m.id)); desenhar(); return 'Não consegui apagar. Tenta outra vez.'; },
+  });
+}
+function lista() {
+  const q = filtro.q.trim(), v = filtrados(); if (sel) { const ids = new Set(v.map(m => m.id)); sel = new Set([...sel].filter(id => ids.has(id))); }
   if (!v.length) return `<p class="nota">${movs.length ? 'Nenhum movimento encontrado.' : 'Ainda não há movimentos. Insere um extrato para começar.'}</p>`;
   const t = somar(v); let dia = '';
-  return `<p class="nota">${plural(v.length, 'movimento', 'movimentos')}: receitas ${eur(t.rec)}, despesas ${eur(t.des)}</p>` + v.slice(0, mostrar).map(m => (m.d !== dia ? `<p class="dia">${esc(dataF(dia = m.d, { weekday: 'long', day: 'numeric', month: 'long', ...(q ? { year: 'numeric' } : {}) }))}</p>` : '') + linhaMov(m)).join('') + (v.length > mostrar ? '<button type="button" class="link" data-mais>Mostrar mais</button>' : '');
+  return (sel ? `<div class="barrasel" id="barrasel">${barraSel(v)}</div>` : '') + `<p class="nota">${plural(v.length, 'movimento', 'movimentos')}: receitas ${eur(t.rec)}, despesas ${eur(t.des)}</p>` + v.slice(0, mostrar).map(m => (m.d !== dia ? `<p class="dia">${esc(dataF(dia = m.d, { weekday: 'long', day: 'numeric', month: 'long', ...(q ? { year: 'numeric' } : {}) }))}</p>` : '') + (sel ? linhaSel(m) : linhaMov(m))).join('') + (v.length > mostrar ? '<button type="button" class="link" data-mais>Mostrar mais</button>' : '');
 }
 function categorias() {
   const t = doMes(mes), soma = id => t.filter(m => m.c === id).reduce((a, m) => a + m.v, 0);
@@ -323,13 +341,17 @@ function desenhar() {
   if ($('svg')) obsLinha.observe($('svg'));
   if (fid && main.contains($(fid))) { $(fid).focus(); if (sel != null) $(fid).setSelectionRange(sel, sel); }
 }
-addEventListener('hashchange', () => { mostrar = 200; desenhar(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { mostrar = 200; sel = null; desenhar(); scrollTo(0, 0); });
 const irPara = h => { if (ecra() === h) desenhar(); else location.hash = h; };
 
 // ---------- Ações ----------
 main.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (mais.clique(d)) return;
+  if (d.sel && sel) { if (!sel.delete(d.sel)) sel.add(d.sel); b.setAttribute('aria-checked', sel.has(d.sel)); $('barrasel').innerHTML = barraSel(filtrados()); return; }
+  if ('selecionar' in d) { sel = sel ? null : new Set(); desenhar(); main.querySelector('[data-selecionar]')?.focus(); return; }
+  if ('seltodos' in d) { const v = filtrados(); sel = new Set(sel.size === v.length ? [] : v.map(m => m.id)); $('lista').innerHTML = lista(); main.querySelector('[data-seltodos]')?.focus(); return; }
+  if ('apagarsel' in d) return apagarSel();
   if ('importar' in d) $('ficheiros').click();
   else if ('novo' in d) abrirMov();
   else if (d.mov) abrirMov(movs.find(m => m.id === d.mov));

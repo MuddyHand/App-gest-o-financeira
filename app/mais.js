@@ -224,7 +224,7 @@ globalThis.criarMais = c => {
     inv: id => abrirInv(posicoes().find(p => p.id === id)), novoinv: () => abrirInv(), precos: abrirPrecos, grupo: id => abrirGrupo(grupos().find(g => g.id === id)), novogrupo: () => abrirGrupo(),
   };
   return {
-    ecras: { objetivos, tendencias, investimentos }, depois() { obsMapa.disconnect(); if ($('mapa')) { desenharMapa(); obsMapa.observe($('mapa')); } }, saldos, avisos, eliminarCat, cartaoGrupos, grupos,
+    ecras: { objetivos, tendencias, investimentos }, depois() { obsMapa.disconnect(); if ($('mapa')) { desenharMapa(); obsMapa.observe($('mapa')); } }, saldos, avisos, formulario, eliminarCat, cartaoGrupos, grupos,
     clique(d) { for (const k in CLIQUES) if (k in d) { CLIQUES[k](d[k]); return true; } return false; },
     mudar(e) {
       if (e.id === 'tp' || e.id === 'tn') { if (e.id === 'tp') { vista.por = e.value; vista.sel = ''; } else vista.n = +e.value; desenhar(); return true; }
