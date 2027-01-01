@@ -29,6 +29,7 @@ Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de 
 - **Objetivos:** poupança mensal e anual, em euros ou em percentagem do rendimento do mês. Na anual, a app reparte o que falta pelos meses, com mais peso nos meses em que costuma sobrar mais, e deixa fixar valores. Alertas por categoria, grupo ou total, por mês ou ano, em euros, em percentagem do rendimento ou do orçamento anual.
 - **Tendências:** evolução por categoria ou grupo e sugestões de poupança. As despesas marcadas como obrigatórias ficam de fora das sugestões.
 - **Saldo por conta:** o do último extrato, mais os movimentos que entraram depois. Pode ser acertado à mão.
+- **Subcategorias:** opcionais, dentro de cada categoria. Escolhem-se num movimento, em vários de uma vez ou na Biblioteca, e mostram a divisão da categoria no Resumo, em Movimentos e em Tendências.
 - **Várias contas no mesmo banco:** cada uma com nome, saldo e filtro próprios. Ao inserir um extrato, a app reconhece a conta pelo número ou pergunta. Um extrato já inserido pode passar para outra conta, em Categorias. Ao eliminar uma conta, os movimentos passam para outra ou são apagados.
 - **Saldo inicial:** um valor e uma data por conta, sem criar movimento. Um extrato com saldo mais recente prevalece.
 - **Receitas no mês seguinte:** opção, desligada de início, para quem recebe no fim do mês. Muda o Resumo por mês ou ano, objetivos, tendências e alertas; não muda datas nem saldos.

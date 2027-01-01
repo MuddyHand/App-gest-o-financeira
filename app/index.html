@@ -34,6 +34,7 @@
     <label>Valor em euros<input id="f-v" class="valor" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
     <label>Descrição<input id="f-n" autocomplete="off" maxlength="120"></label>
     <div class="dois"><label id="f-cats">Categoria<select id="f-c"></select></label><label>Data<input id="f-data" type="date"></label></div>
+    <label id="f-sub" hidden>Subcategoria (opcional)<select id="f-sc"></select></label><label id="f-subn" hidden>Nome da subcategoria<input id="f-sn" autocomplete="off" maxlength="40"></label>
     <div class="conta" id="f-conta"><label><span id="f-ct-nome">Conta de onde sai o dinheiro</span><select id="f-ct"></select></label><label id="f-nova" hidden>Nome da conta<input id="f-cn" autocomplete="off" maxlength="40"></label><label id="f-cand" hidden>Já há um movimento igual nessa conta. É este?<select id="f-cs"></select></label></div>
     <div class="conta" id="g-conta"><label><span id="g-ct-nome">Conta onde entra o dinheiro</span><select id="g-ct"></select></label><label id="g-nova" hidden>Nome da conta<input id="g-cn" autocomplete="off" maxlength="40"></label><label id="g-cand" hidden>Já há um movimento igual nessa conta. É este?<select id="g-cs"></select></label></div>
     <p class="nota" id="f-orig"></p><p class="nota" id="f-cartao"></p><button type="button" class="link" id="f-desm" hidden></button><label class="visto" id="f-lemb"><input type="checkbox" id="f-l"><span>Aplicar também aos outros movimentos com este texto, e aos próximos</span></label><p class="erro" id="f-erro" role="alert"></p>
@@ -52,6 +53,7 @@
     <label><input type="radio" name="ct" id="c-r" value="r"><span>Receita</span></label></fieldset>
   <label id="c-lim">Limite por mês, em euros (opcional)<input id="c-l" inputmode="decimal" autocomplete="off" placeholder="Sem limite"></label>
   <div id="c-extra"><label>Grupo<select id="c-g"></select></label><label class="visto"><input type="checkbox" id="c-ob"><span>Despesa obrigatória: não sugerir cortes</span></label></div>
+  <fieldset id="c-subs"><legend>Subcategorias (opcional)</legend><div id="c-lsubs"></div><button type="button" class="link" id="c-maissub">Adicionar subcategoria</button></fieldset>
   <p class="erro" id="c-erro" role="alert"></p>
   <div class="botoes"><button type="button" class="perigo" id="c-eliminar">Eliminar</button><button type="button" class="leve" id="c-ocultar">Esconder</button><span></span><button type="button" class="leve" data-fechar>Cancelar</button><button class="forte">Guardar</button></div>
 </form></dialog>
@@ -69,6 +71,7 @@
   <label>Descrição<input id="p-n" autocomplete="off" maxlength="120"></label>
   <label>Categoria<select id="p-c"></select></label>
   <label id="p-nova" hidden>Nome da nova categoria<input id="p-nc" autocomplete="off" maxlength="40"></label>
+  <label id="p-sub" hidden>Subcategoria (opcional)<select id="p-sc"></select></label><label id="p-subn" hidden>Nome da subcategoria<input id="p-sn" autocomplete="off" maxlength="40"></label>
   <div class="conta" id="q-conta"><label><span id="q-ct-nome">A outra conta</span><select id="q-ct"></select></label><label id="q-nova" hidden>Nome da conta<input id="q-cn" autocomplete="off" maxlength="40"></label><label id="q-cand" hidden>Já há um movimento igual nessa conta. É este?<select id="q-cs"></select></label></div>
   <p class="nota" id="p-ult"></p>
   <label class="visto" id="p-lemb"><input type="checkbox" id="p-l"><span>Lembrar para os próximos movimentos com este texto</span></label>
@@ -84,6 +87,7 @@
     <label><input type="radio" name="dt" id="d-r" value="r"><span>Receita</span></label></fieldset>
   <label>Descrição<input id="d-n" autocomplete="off" maxlength="120"></label>
   <label>Categoria<select id="d-c"></select></label>
+  <label id="d-sub" hidden>Subcategoria (opcional)<select id="d-sc"></select></label><label id="d-subn" hidden>Nome da subcategoria<input id="d-sn" autocomplete="off" maxlength="40"></label>
   <p class="erro" id="d-erro" role="alert"></p>
   <div class="botoes"><button type="button" class="perigo" id="d-apagar">Apagar</button><span></span><button type="button" class="leve" data-fechar>Cancelar</button><button class="forte">Guardar</button></div>
 </form></dialog>

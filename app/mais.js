@@ -206,8 +206,14 @@ globalThis.criarMais = c => {
     const muda = l => l.dif === null ? '<small>Poucos meses para comparar</small>' : Math.abs(l.dif) < 100 ? '<small>Estável</small>' : `<small class="${l.dif > 0 ? 'mau' : 'bom'}">${l.dif > 0 ? '▲' : '▼'} ${eur(Math.abs(l.dif))} por mês${l.pct === null ? '' : ` (${l.pct > 0 ? '+' : '−'}${Math.abs(l.pct)} %)`}</small>`;
     return `<div class="larg corpo">${cab}<div class="filtrar"><select id="tp" aria-label="Agrupar">${op('cat', 'Por categoria', vista.por)}${op('grupo', 'Por grupo', vista.por)}</select><select id="tn" aria-label="Meses">${[6, 12, 24].map(n => op(String(n), `Últimos ${n} meses`, String(vista.n))).join('')}</select></div>
       <section class="cartao" id="tgraf"><div class="cab"><h2>${esc(nome(s.id))}</h2><p class="nota">Média de ${eur(s.media)} por mês</p></div><div class="graf um" role="img" aria-label="${esc(nome(s.id))}: ${t.meses.map((m, i) => `${nomeMes(m)} ${eur(s.vs[i])}`).join(', ')}">${t.meses.map((m, i) => `<div class="col"><i class="des" style="height:${s.vs[i] / max * 100}%"></i><span class="dica">${esc(nomeMes(m))}<br>${eur(s.vs[i])}</span></div>`).join('')}<hr style="bottom:${s.media / max * 100}%"></div><div class="eixo" aria-hidden="true">${t.meses.map((m, i) => `<span>${t.meses.length > 12 && i % 3 ? '' : mesCurto(m)}</span>`).join('')}</div>
-        <details><summary>Ver em tabela</summary><table><tbody>${t.meses.map((m, i) => `<tr><td>${esc(nomeMes(m))}</td><td class="n">${eur(s.vs[i])}</td></tr>`).join('')}</tbody></table></details></section>
+        <details><summary>Ver em tabela</summary><table><tbody>${t.meses.map((m, i) => `<tr><td>${esc(nomeMes(m))}</td><td class="n">${eur(s.vs[i])}</td></tr>`).join('')}</tbody></table></details>${porG ? '' : subsTend(s.id, t.meses)}</section>
       <section class="cartao" id="tlista"><h2>${porG ? 'Grupos' : 'Categorias'}</h2><p class="nota">A variação compara a média dos últimos meses com a dos anteriores.</p><div class="linhas">${t.linhas.map(l => `<button type="button" data-tend="${esc(l.id)}" aria-pressed="${l === s}">${porG ? I.categoria(c.cats.find(x => x.gr === l.id)?.id || '_') : I.categoria(l.id)}<b>${esc(nome(l.id))}${!porG && obrigatoria(l.id) ? ' <small class="etiq">Obrigatória</small>' : ''}</b><span class="val">${eur(l.recente)}</span>${muda(l)}</button>`).join('')}</div></section>${estrategias(t)}</div>`;
+  }
+  // Média mensal de cada subcategoria, nos meses do gráfico
+  function subsTend(id, meses) {
+    const ss = c.subs.filter(x => x.c === id); if (!ss.length) return ''; const dentro = new Set(meses), ms = c.movs.filter(m => m.c === id && m.t === 'd' && dentro.has(m.d.slice(0, 7)));
+    const v = [...ss.map(x => [x.n, ms.filter(m => c.subDe(m) === x)]), ['Sem subcategoria', ms.filter(m => !c.subDe(m))]].map(([n, x]) => [n, x.reduce((a, m) => a + m.v, 0)]).filter(x => x[1]).sort((a, b) => b[1] - a[1]), tot = v.reduce((a, x) => a + x[1], 0);
+    return tot ? `<h3>Por subcategoria</h3><table id="tsubs"><tbody>${v.map(([n, x]) => `<tr><td>${esc(n)}</td><td class="n">${eur(Math.round(x / meses.length))} por mês</td><td class="n">${Math.round(x / tot * 100)} %</td></tr>`).join('')}</tbody></table>` : '';
   }
   function estrategias() {
     const v = P.estrategias(c.movs, rm(), agora(), obrigatoria), ms = P.completos(rm(), agora()).slice(-3), t = ms.map(m => rm()[m]), des = t.reduce((a, x) => a + x.des, 0), ob = t.reduce((a, x) => a + Object.entries(x.cats).reduce((b, [id, y]) => b + (obrigatoria(id) ? y : 0), 0), 0);
@@ -349,14 +355,14 @@ globalThis.criarMais = c => {
 
   // Eliminar uma categoria nunca apaga movimentos: passam para outra, ou ficam por categorizar
   function eliminarCat(k) {
-    const ms = c.movs.filter(m => m.c === k.id), regras = lista('dic', 'r').filter(e => e.c === k.id), al = lista('alertas', 'a').filter(a => a.alvo === 'c:' + k.id), dela = L.CATEGORIAS.some(x => x.id === k.id);
-    const tem = [ms.length && plural(ms.length, 'movimento', 'movimentos'), regras.length && plural(regras.length, 'associação na Biblioteca', 'associações na Biblioteca')].filter(Boolean).join(' e '), perde = [k.l && 'o limite mensal', al.length && plural(al.length, 'alerta', 'alertas')].filter(Boolean).join(' e ');
+    const ms = c.movs.filter(m => m.c === k.id), regras = lista('dic', 'r').filter(e => e.c === k.id), al = lista('alertas', 'a').filter(a => a.alvo === 'c:' + k.id), ss = c.subs.filter(x => x.c === k.id), dela = L.CATEGORIAS.some(x => x.id === k.id);
+    const tem = [ms.length && plural(ms.length, 'movimento', 'movimentos'), regras.length && plural(regras.length, 'associação na Biblioteca', 'associações na Biblioteca')].filter(Boolean).join(' e '), perde = [k.l && 'o limite mensal', al.length && plural(al.length, 'alerta', 'alertas'), ss.length && plural(ss.length, 'subcategoria', 'subcategorias')].filter(Boolean).join(' e ');
     formulario({
       titulo: `Eliminar ${k.nome}?`, botao: 'Eliminar',
       campos: `${tem ? `<p>Tem ${tem}. Nenhum movimento é apagado.</p><label>Passar para<select id="k-c">${op(L.SEM, 'Por categorizar', '')}${c.cats.filter(x => x.t === k.t && x.id !== k.id && !x.o).map(x => op(x.id, x.nome, '')).join('')}</select></label>${regras.length ? '<p class="nota">Se escolheres "Por categorizar", as associações são apagadas.</p>' : ''}` : '<p>Não tem movimentos.</p>'}${perde ? `<p class="nota">Também se apaga ${perde} desta categoria.</p>` : ''}`,
       guardar: async () => {
         const para = $('k-c')?.value || L.SEM;
-        return gravar([...ms.map(m => ['m' + m.d.slice(0, 7), 'movs', m.id, { c: para }]), ...regras.map(e => ['dic', 'r', e.id, para === L.SEM ? null : { c: para }]), ...al.map(a => ['alertas', 'a', a.id, null]), ['cats', 'c', k.id, dela ? { x: 1, l: 0 } : null]], `${k.nome} eliminada.`);
+        return gravar([...ms.map(m => ['m' + m.d.slice(0, 7), 'movs', m.id, { c: para, sc: '' }]), ...regras.map(e => ['dic', 'r', e.id, para === L.SEM ? null : { c: para, sc: '' }]), ...ss.map(x => ['subs', 'z', x.id, null]), ...al.map(a => ['alertas', 'a', a.id, null]), ['cats', 'c', k.id, dela ? { x: 1, l: 0 } : null]], `${k.nome} eliminada.`);
       },
     });
   }

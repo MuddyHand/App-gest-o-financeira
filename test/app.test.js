@@ -223,7 +223,8 @@ test('conta dos movimentos à mão: saldo, extrato da mesma conta sem duplicar, 
   eq(lig([m('1', '', '2026-12-02')]), ['1']);
   const im = [{ b: 'CGD', s: 1000, sd: '2026-12-04' }], ms = [m('1', 'CGD'), m('2', 'CGD', '2026-12-06'), m('3', 'Dinheiro', '2026-12-06'), { ...m('4', 'CGD', '2026-12-06'), od: '2026-12-01' }];
   eq(P.saldos(im, [], ms).map(x => [x.b, x.v, x.depois]), [['CGD', 0, 2], ['Dinheiro', null, 0]]); eq(P.saldos(im, [{ b: 'Dinheiro', v: 2000, d: '2026-12-05' }], ms)[1].v, 1500);
-  eq(L.paraCsv([m('1', 'Dinheiro')], x => x || '').split(';').at(-1), 'Dinheiro');
+  eq(L.paraCsv([m('1', 'Dinheiro')], x => x || '').split(';').slice(-2), ['Dinheiro', '']); eq(L.paraCsv([m('1', 'Dinheiro')], x => x || '', () => 'Café').split(';').at(-1), 'Café');
+  eq(L.criarAdivinho([{ id: 'e', t: 'd', k: 'LOJA QWERTY', c: 'rest', n: '', sc: 's1' }])('LOJA QWERTY', 'd'), { c: 'rest', n: '', e: 'e', sc: 's1' });
 });
 require('../app/folhas.js'); const H = globalThis.Folhas, bytes = s => new TextEncoder().encode(s);
 const AB = [['2026-02-10', 1234, 'd'], ['2026-02-11', 777, 'd'], ['2026-02-11', 44, 'd'], ['2026-02-14', 125000, 'r']], resumoAB = r => [r.fiavel, r.sugestao, r.banco, r.saldo, r.linhas.map(l => [l.d, l.v, l.t])], certoAB = [true, 'ActivoBank', null, { v: 140195, d: '2026-02-14' }, AB];

@@ -11,7 +11,7 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const novoId = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 let seguranca = null, armazem = null, docs = {}, movs = [], cats = [], limite = 0, dic = [], imports = [], pronto = false, problema = '', mes = null;
-const filtro = { q: '', c: '', d: '', t: '', b: '', p: 'mes', de: '', ate: '' };
+const filtro = { q: '', c: '', s: '', sde: '', d: '', t: '', b: '', p: 'mes', de: '', ate: '' };
 
 // ---------- Dados ----------
 let ids = new Map();
@@ -33,6 +33,7 @@ function receber(d) {
   // Se já criou uma categoria para o Visa, a da app não aparece, a não ser que já tenha movimentos
   const dele = extra.find(x => x.t === 'd' && L.eVisa(x.nome)), usada = movs.some(m => m.c === 'visa'); catVisa = dele && !usada ? dele.id : 'visa';
   cats = [...(catVisa === 'visa' ? base : base.filter(x => x.id !== 'visa')), ...extra];
+  subs = limpos(d.subs?.z).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.n.localeCompare(b.n, 'pt')); porSub = new Map(subs.map(x => [x.id, x]));
   dic = limpos(d.dic?.r).map(([id, e]) => ({ ...e, id })).sort((a, b) => (a.n || a.o).localeCompare(b.n || b.o, 'pt'));
   imports = limpos(d.imports?.i).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.em < b.em ? 1 : -1);
   if (!mes) { const hoje = L.iso(new Date()).slice(0, 7); const com = movs.find(m => m.d.slice(0, 7) <= hoje); mes = com ? com.d.slice(0, 7) : hoje; }
@@ -47,8 +48,22 @@ async function iniciar() {
   desenhar();
 }
 const eliminadas = () => new Set(limpos(docs.cats?.c).filter(([, v]) => v.x).map(([id]) => id));
+/* Subcategorias: opcionais, cada uma dentro de uma categoria. O movimento guarda o id em sc; se a categoria mudar, deixa de valer. */
+let subs = [], porSub = new Map();
+const subsDe = c => subs.filter(x => x.c === c), subDe = m => { const x = porSub.get(m.sc); return x && x.c === m.c ? x : null; }, nomeCompleto = m => nomeCat(m.c) + (subDe(m) ? ` › ${subDe(m).n}` : '');
+/* O campo Subcategoria de um formulário, a seguir ao da categoria. guardar(mud, c) devolve o id e cria-a se for nova. */
+function campoSub(p) {
+  const e = x => $(`${p}-${x}`), ver = () => { e('subn').hidden = e('sub').hidden || e('sc').value !== '+'; };
+  return { por(c, sel = '') { e('sub').hidden = !cats.some(x => x.id === c); e('sc').innerHTML = op('', 'Nenhuma', sel) + subsDe(c).map(x => op(x.id, x.n, sel)).join('') + op('+', 'Nova subcategoria…'); e('sn').value = ''; e('sc').onchange = () => { ver(); if (e('sc').value === '+') e('sn').focus(); }; ver(); },
+    esconder() { e('sub').hidden = e('subn').hidden = true; },
+    falta: () => { if (e('sub').hidden || e('sc').value !== '+' || e('sn').value.trim()) return ''; e('sn').focus(); return 'Escreve o nome da subcategoria.'; },
+    guardar(mud, c) {
+      if (e('sub').hidden || e('sc').value !== '+') return e('sub').hidden ? '' : e('sc').value;
+      const n = e('sn').value.trim(), ja = subsDe(c).find(x => L.norm(x.n) === L.norm(n)); if (ja) return ja.id; const id = novoId(); mud.push(['subs', 'z', id, { n, c }]); return id;
+    } };
+}
 const nomeCat = id => (cats.find(c => c.id === id) || L.ESPECIAIS.find(c => c.id === id))?.nome || 'Por categorizar';
-const campos = ({ id, ...m }) => ({ d: m.d, od: m.od || m.d, t: m.t, v: m.v, c: m.c, n: m.n, o: m.o || '', b: m.b || '', ct: m.ct || '', par: m.par || '', pm: m.pm || '', c0: m.c0 || '', a: m.a || 0, g: m.g || '' });
+const campos = ({ id, ...m }) => ({ d: m.d, od: m.od || m.d, t: m.t, v: m.v, c: m.c, n: m.n, o: m.o || '', b: m.b || '', ct: m.ct || '', par: m.par || '', pm: m.pm || '', c0: m.c0 || '', sc: m.sc && (porSub.get(m.sc)?.c ?? m.c) === m.c ? m.sc : '', a: m.a || 0, g: m.g || '' });
 
 /* mudancas: [documento, campo, id, valor|null]. Devolve as mudanças que desfazem. */
 async function gravar(mudancas) {
@@ -114,7 +129,7 @@ async function importar(ficheiros) {
       const bk = r.banco || bancoDe(conta), nova = !contasEmUso().includes(conta) && conta !== bk;
       if (!r.fiavel || r.banco === 'Outro banco') { linhas = await rever(f.name, r); revisto = true; if (!linhas) { erros.push(`${f.name} não foi introduzido.`); continue; } }
       const x = L.cruzar(linhas, movs, conta), g = novoId(), adivinha = L.criarAdivinho(dic, eliminadas(), catVisa);
-      const novos = x.novas.map((l, i) => { const s = adivinha(l.n, l.t); return { id: g + i.toString(36).padStart(3, '0'), d: l.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: conta, c: s.c, a: s.e ? 2 : 1, g }; });
+      const novos = x.novas.map((l, i) => { const s = adivinha(l.n, l.t); return { id: g + i.toString(36).padStart(3, '0'), d: l.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: conta, c: s.c, sc: s.sc, a: s.e ? 2 : 1, g }; });
       novos.forEach(m => idsNovos.add(m.id));
       const ligados = x.ligadas.map(({ linha, mov }) => ({ ...mov, od: linha.d, o: linha.n, b: conta }));
       const todos = [...novos, ...ligados], mudados = new Set(todos.map(m => m.id));
@@ -193,8 +208,10 @@ function periodo() {
   if (filtro.p === 'tudo') return { de: movs.at(-1)?.d || mes + '-01', ate: movs[0]?.d || mes + '-28', nome: 'desde sempre' };
   return { de: mes + '-01', ate: mes + '-31', nome: 'em ' + nomeMes(mes) };
 }
-const passa = m => (!filtro.c || m.c === filtro.c) && (!filtro.t || m.t === filtro.t) && (!filtro.b || L.conta(m) === filtro.b);
-const noPeriodo = (p = periodo(), v = movs) => v.filter(m => m.d >= p.de && m.d <= p.ate && passa(m));
+// A subcategoria só filtra dentro da categoria em que foi escolhida. '-' são os movimentos sem nenhuma
+const filtroSub = () => filtro.s && filtro.sde === filtro.c && (filtro.s === '-' ? subsDe(filtro.c).length > 0 : porSub.get(filtro.s)?.c === filtro.c) ? filtro.s : '';
+const passaSub = (m, s) => !s || (s === '-' ? !subDe(m) : subDe(m)?.id === s), passaBase = m => (!filtro.c || m.c === filtro.c) && (!filtro.t || m.t === filtro.t) && (!filtro.b || L.conta(m) === filtro.b), passa = m => passaBase(m) && passaSub(m, filtroSub());
+const noPeriodo = (p = periodo(), v = movs, f = passa) => v.filter(m => m.d >= p.de && m.d <= p.ate && f(m));
 const regra = () => docs.cats?.c?._total?.ra || '';
 // Movimentos com o mês em que contam. Entre duas datas, ou desde sempre, valem as datas verdadeiras
 let contadosDe = null, contados = null, contadosR = '';
@@ -210,13 +227,14 @@ function barraFiltros() {
     ${filtro.p === 'int' ? `<span class="passo"><label>De <input type="date" id="fde" value="${filtro.de}"></label><label>a <input type="date" id="fate" value="${filtro.ate}"></label></span>` : ''}
     <select id="ft" aria-label="Entradas ou saídas">${op('', 'Entradas e saídas', filtro.t)}${op('r', 'Só entradas', filtro.t)}${op('d', 'Só saídas', filtro.t)}</select>
     <select id="fc" aria-label="Categoria">${op('', 'Todas as categorias', filtro.c)}${op(L.SEM, nomeCat(L.SEM), filtro.c)}${op(L.PROPRIAS, nomeCat(L.PROPRIAS), filtro.c)}${filtro.c === L.CARTAO || movs.some(m => m.c === L.CARTAO) ? op(L.CARTAO, nomeCat(L.CARTAO), filtro.c) : ''}${[['d', 'Despesas'], ['r', 'Receitas']].filter(([t]) => !filtro.t || t === filtro.t).map(([t, n]) => `<optgroup label="${n}">${cats.filter(c => c.t === t).map(c => op(c.id, c.nome, filtro.c)).join('')}</optgroup>`).join('')}</select>
+    ${subsDe(filtro.c).length ? `<select id="fs" aria-label="Subcategoria">${op('', 'Todas as subcategorias', filtroSub())}${subsDe(filtro.c).map(x => op(x.id, x.n, filtroSub())).join('')}${op('-', 'Sem subcategoria', filtroSub())}</select>` : ''}
     <select id="fb" aria-label="Conta">${op('', 'Todas as contas', filtro.b)}${contasUsadas().map(x => op(x, x, filtro.b)).join('')}</select>
     ${filtro.c || filtro.t || filtro.b || filtro.q ? '<button type="button" class="link" data-limpar>Limpar filtros</button>' : ''}</div>`;
 }
 function mudarFiltro(id, v) {
   if (id === 'fp') { if (v === 'int' && !filtro.de) { const p = periodo(), f = new Date(+mes.slice(0, 4), +mes.slice(5), 0); filtro.de = L.somaMes(mes, -2) + '-01'; filtro.ate = filtro.p === 'mes' ? L.iso(f) : p.ate; } filtro.p = v; }
   else if (id === 'fm') mes = mes.slice(0, 5) + v; else if (id === 'fa') mes = v + mes.slice(4);
-  else if (id === 'ft') { filtro.t = v; const c = cats.find(x => x.id === filtro.c); if (c && v && c.t !== v) filtro.c = ''; } else if (id === 'fc') filtro.c = v; else if (id === 'fb') filtro.b = v;
+  else if (id === 'ft') { filtro.t = v; const c = cats.find(x => x.id === filtro.c); if (c && v && c.t !== v) filtro.c = ''; } else if (id === 'fc') filtro.c = v; else if (id === 'fb') filtro.b = v; else if (id === 'fs') { filtro.s = v; filtro.sde = filtro.c; }
   else if (id === 'fde' || id === 'fate') { if (!L.valida(v)) return; filtro[id.slice(1)] = v; if (filtro.de > filtro.ate) filtro[id === 'fde' ? 'ate' : 'de'] = v; }
   else return; mostrar = 200; desenhar();
 }
@@ -290,13 +308,20 @@ function notaMes() {
   if (filtro.p === 'mes') { const a = L.somaMes(mes, -1); return `<p class="nota">${regra() === '*' ? `As receitas são as que entraram em ${esc(nomeMes(a))}.` : `Parte das receitas entrou em ${esc(nomeMes(a))}.`}${mudar}`; }
   return `<p class="nota">${filtro.p === 'ano' ? `${quais} de dezembro de ${+mes.slice(0, 4) - 1} ${quais[0] === 'A' ? 'contam' : 'conta'} em ${mes.slice(0, 4)}, e de dezembro de ${mes.slice(0, 4)} no ano seguinte.` : 'Neste período, as receitas contam na data em que entraram.'}${mudar}`;
 }
+// A categoria escolhida, dividida pelas subcategorias. Carregar numa filtra por ela
+function cartaoSubs(ms) {
+  const c = cats.find(x => x.id === filtro.c), v = subsDe(c.id), fs = filtroSub(), editar = (t, k = 'link') => `<button type="button" class="${k}" data-editcat="${esc(c.id)}">${t}</button>`;
+  if (!v.length) return `<section class="cartao" id="porsub"><p class="nota">Para analisares ${esc(c.nome)} mais a fundo, podes dividi-la em subcategorias. ${editar('Criar subcategorias')}</p></section>`;
+  const soma = s => { const x = ms.filter(m => passaSub(m, s)); return { s, q: x.length, t: x.reduce((a, m) => a + m.v, 0) }; }, r = [...v.map(x => ({ ...soma(x.id), n: x.n })), { ...soma('-'), n: 'Sem subcategoria' }].filter(x => x.s !== '-' || x.q).sort((a, b) => (a.s === '-') - (b.s === '-') || b.t - a.t), tot = r.reduce((a, x) => a + x.t, 0);
+  return `<section class="cartao" id="porsub"><div class="cab"><h2>${esc(c.nome)} por subcategoria</h2>${editar('Editar')}</div><div class="subs">${r.map(x => { const pc = tot ? x.t / tot * 100 : 0; return `<button type="button" data-fsub="${esc(x.s)}" aria-pressed="${x.s === fs}"><b>${esc(x.n)}</b><span class="val">${eur(x.t)}</span><span class="barra${c.t === 'r' ? ' rec' : ''}"><i style="width:${pc}%"></i></span><small>${plural(x.q, 'movimento', 'movimentos')}${tot ? ` · ${Math.round(pc)} %` : ''}</small></button>`; }).join('')}</div></section>`;
+}
 function resumo() {
   const p = periodo(), ms = noPeriodo(p, base()), t = somar(ms), vazio = !movs.length, umMes = filtro.p === 'mes';
   const sem = ms.filter(m => m.c === L.SEM).length, total = filtro.t === 'd' ? t.des : filtro.t === 'r' ? t.rec : t.rec - t.des;
   if (vazio) return `<div class="larg corpo"><section class="cartao inicio"><div><h1>Junta os teus extratos e vê para onde vai o dinheiro</h1><p class="nota">Os movimentos entram sozinhos. Quando a app não reconhece um, pergunta-te o que é e fica a saber para a próxima. Os ficheiros são lidos neste computador e não saem daqui.</p>
     <button type="button" class="forte" data-importar>Inserir extratos</button><div class="acoes"><button type="button" class="link" data-novo>Escrever um movimento à mão</button>${armazem?.modo !== 'exemplo' ? '<button type="button" class="link" data-exemplo>Experimentar com dados de exemplo</button>' : ''}<button type="button" class="link" data-novaconta>Criar contas e indicar o saldo inicial</button></div>${mais.saldos()}</div>
     <div class="desenho" aria-hidden="true">${['super', 'casa', 'transp', 'rest', 'saude', 'compras', 'lazer', 'sal', 'educ'].map(I.categoria).join('')}</div></section></div>`;
-  const titulo = filtro.c ? `${nomeCat(filtro.c)} ${p.nome}` : filtro.t === 'd' ? `Saídas ${p.nome}` : filtro.t === 'r' ? `Entradas ${p.nome}` : `${total > 0 ? 'Sobrou' : total < 0 ? 'Gastaste a mais' : 'Saldo'} ${p.nome}`;
+  const fs = filtroSub(), titulo = filtro.c ? `${nomeCat(filtro.c)}${fs ? ` › ${fs === '-' ? 'Sem subcategoria' : porSub.get(fs).n}` : ''} ${p.nome}` : filtro.t === 'd' ? `Saídas ${p.nome}` : filtro.t === 'r' ? `Entradas ${p.nome}` : `${total > 0 ? 'Sobrou' : total < 0 ? 'Gastaste a mais' : 'Saldo'} ${p.nome}`;
   const saldoMesmo = !filtro.t && !filtro.c, soEnt = filtro.t === 'r' || cats.find(c => c.id === filtro.c)?.t === 'r';
   const contar = {}; for (const m of ms) contar[m.c] = (contar[m.c] || 0) + 1;
   const todas = [...cats, L.ESPECIAIS[0]], tops = todas.map(c => [c, (soEnt ? t.catsR : t.cats)[c.id] || 0]).filter(x => x[1]).sort((x, y) => y[1] - x[1]).slice(0, 6);
@@ -311,7 +336,7 @@ function resumo() {
     ${sem ? `<div class="chamada"><span>${plural(sem, 'movimento que a app não reconhece', 'movimentos que a app não reconhece')}.</span><button type="button" class="forte" data-perguntar>Responder</button></div>` : ''}
     <section class="cartao painel"><div>${grafico(p)}</div>
       <div>${orcamento(p)}</div></section>
-    <section><h2>${soEnt ? 'De onde veio o dinheiro' : 'Categorias com maior despesa'}</h2>${tops.length ? `<div class="topcats">${tops.map(([c, v]) => `<button type="button" data-cat="${esc(c.id)}">${I.categoria(c.id)}<span>${esc(c.nome)}</span><b>${eur(v)}</b></button>`).join('')}</div>` : '<p class="nota">Nada com estes filtros.</p>'}</section>
+    ${cats.some(c => c.id === filtro.c) ? cartaoSubs(noPeriodo(p, base(), passaBase)) : `<section><h2>${soEnt ? 'De onde veio o dinheiro' : 'Categorias com maior despesa'}</h2>${tops.length ? `<div class="topcats">${tops.map(([c, v]) => `<button type="button" data-cat="${esc(c.id)}">${I.categoria(c.id)}<span>${esc(c.nome)}</span><b>${eur(v)}</b></button>`).join('')}</div>` : '<p class="nota">Nada com estes filtros.</p>'}</section>`}
     ${prepararLinha(p, ms)}
     <section class="cartao"><div class="cab"><h2>Últimos movimentos</h2><a href="#movimentos">Ver todos</a></div><div>${ms.slice(0, 6).map(m => linhaMov(m, true)).join('') || '<p class="nota">Sem movimentos com estes filtros.</p>'}</div></section></div>
   <aside>${mais.saldos()}<section><h2>Categorias</h2><div class="linhas">${lado.map(([c, d, e]) => `<button type="button" data-cat="${esc(c.id)}">${I.categoria(c.id)}<b>${esc(c.nome)}</b><span class="val">${e > d ? '+' : ''}${eur(Math.max(d, e))}</span>${sub(c, d)}</button>`).join('')}<button type="button" data-novacat><span class="ico vazia">${I.mais}</span><span class="nova">Nova categoria</span></button></div></section>
@@ -322,26 +347,26 @@ const avisoExemplo = () => armazem?.modo === 'exemplo' ? '<div class="faixa-exem
 // Cada lado de uma transferência diz de que conta saiu e em que conta entrou
 function detalhe(m) {
   if (m.c === L.CARTAO) return [nomeCat(m.c), L.conta(m), `desmembrado em ${plural(comprasDe(m).length, 'movimento', 'movimentos')}`];
-  if (m.c !== L.PROPRIAS) return [nomeCat(m.c), L.conta(m), m.pm && `compra de ${dataF(m.od, { day: 'numeric', month: 'short' })}`];
+  if (m.c !== L.PROPRIAS) return [nomeCompleto(m), L.conta(m), m.pm && `compra de ${dataF(m.od, { day: 'numeric', month: 'short' })}`];
   const eu = L.conta(m), x = L.conta(parDe(m) || {}), sai = m.t === 'd'; if (!eu) return [nomeCat(m.c)];
   return [`${sai ? 'Saiu de' : 'Entrou em'} ${eu}${x ? `${sai ? ' para' : ', vindo de'} ${x}` : ', falta indicar a outra conta'}`];
 }
 const linhaMov = (m, comData) => `<div class="mov"><button type="button" data-mov="${esc(m.id)}">${I.categoria(m.c)}<span class="d">${esc(m.n)}</span><span class="val">${m.t === 'r' ? '+' : '−'}${eur(m.v)}</span><small>${[comData && dataF(m.dr || m.d, { day: 'numeric', month: 'short' }), ...detalhe(m)].filter(Boolean).map(esc).join(' · ')}</small></button>
   ${!comData && m.c === L.SEM ? `<select id="s-${esc(m.id)}" data-escolher="${esc(m.id)}" aria-label="Categoria de ${esc(m.n)}">${opcoes(m.t, m.c)}</select>` : ''}</div>`;
 function movimentos() {
-  return `<div class="larg corpo">${avisoExemplo()}<div class="cab"><h1>Movimentos</h1><div class="acoes">${movs.length ? `<button type="button" data-selecionar aria-pressed="${!!sel}">${sel ? 'Sair da seleção' : 'Selecionar'}</button>` : ''}<button type="button" data-novo>Novo movimento</button><button type="button" class="forte" data-importar>Inserir extratos</button></div></div>${barraFiltros()}<section class="cartao" style="gap:0">
+  return `<div class="larg corpo">${avisoExemplo()}<div class="cab"><h1>Movimentos</h1><div class="acoes">${movs.length ? `<button type="button" data-selecionar aria-pressed="${!!sel}">${sel ? 'Sair da seleção' : 'Selecionar'}</button>` : ''}<button type="button" data-novo>Novo movimento</button><button type="button" class="forte" data-importar>Inserir extratos</button></div></div>${barraFiltros()}${!sel && !filtro.q.trim() && subsDe(filtro.c).length ? cartaoSubs(noPeriodo(periodo(), movs, passaBase)) : ''}<section class="cartao" style="gap:0">
     <div id="lista">${lista()}</div></section></div>`;
 }
 let mostrar = 200;
 function filtrados() {
   const q = L.norm(filtro.q.trim());
-  return (q ? movs.filter(passa) : noPeriodo()).filter(m => (!q || L.norm(`${m.n} ${m.o} ${L.conta(m)} ${nomeCat(m.c)} ${campoEur(m.v)}`).includes(q)));
+  return (q ? movs.filter(passa) : noPeriodo()).filter(m => (!q || L.norm(`${m.n} ${m.o} ${L.conta(m)} ${nomeCompleto(m)} ${campoEur(m.v)}`).includes(q)));
 }
 // Seleção para apagar em bloco: null, ou os ids escolhidos. Só ficam escolhidos movimentos que passam nos filtros.
 let sel = null;
 function barraSel(v) {
   const n = sel.size, todos = n === v.length;
-  return `<span role="status">${n ? plural(n, 'movimento escolhido', 'movimentos escolhidos') : 'Carrega nos movimentos que queres escolher'}</span><div class="acoes"><button type="button" class="link" data-seltodos>${todos ? 'Não escolher nenhum' : `Escolher ${v.length === 1 ? 'o que está' : `os ${v.length} que estão`} nestes filtros`}</button><button type="button" class="apagar" data-apagarsel${n ? '' : ' disabled'}>Apagar</button></div>`;
+  return `<span role="status">${n ? plural(n, 'movimento escolhido', 'movimentos escolhidos') : 'Carrega nos movimentos que queres escolher'}</span><div class="acoes"><button type="button" class="link" data-seltodos>${todos ? 'Não escolher nenhum' : `Escolher ${v.length === 1 ? 'o que está' : `os ${v.length} que estão`} nestes filtros`}</button><button type="button" data-catsel${n ? '' : ' disabled'}>Mudar categoria</button><button type="button" class="apagar" data-apagarsel${n ? '' : ' disabled'}>Apagar</button></div>`;
 }
 const linhaSel = m => `<div class="mov"><button type="button" role="checkbox" aria-checked="${sel.has(m.id)}" data-sel="${esc(m.id)}"><span class="ico caixa">${I.svg('M5 12.5l4.5 4.5L19 7.5')}</span><span class="d">${esc(m.n)}</span><span class="val">${m.t === 'r' ? '+' : '−'}${eur(m.v)}</span><small>${detalhe(m).filter(Boolean).map(esc).join(' · ')}</small></button></div>`;
 // Apagar um lado de uma transferência apaga também o outro, para os saldos não ficarem desacertados
@@ -358,6 +383,22 @@ function apagarSel() {
     guardar: async () => { sel = null; if (await aplicar(ms.flatMap(m => mudaMov(m, null)), `${txt} ${ms.length === 1 ? 'apagado' : 'apagados'}.`)) return ''; sel = new Set(ms.map(m => m.id)); desenhar(); return 'Não consegui apagar. Tenta outra vez.'; },
   });
 }
+// Categoria e subcategoria para vários movimentos de uma vez
+function categorizarSel() {
+  const todos = movs.filter(m => sel?.has(m.id)), ms = todos.filter(m => !L.neutra(m.c)), fora = todos.length - ms.length, tp = ms[0]?.t;
+  if (!ms.length) return avisar('As transferências entre contas e os pagamentos do cartão já desmembrados não têm categoria.');
+  if (ms.some(m => m.t !== tp)) return avisar('Escolhe só despesas ou só receitas: as categorias são diferentes.');
+  const c0 = ms.every(m => m.c === ms[0].c) ? ms[0].c : '', s0 = ms.every(m => subDe(m)?.id === subDe(ms[0])?.id) ? subDe(ms[0])?.id : '', s = campoSub('k');
+  mais.formulario({
+    titulo: `Mudar a categoria de ${plural(ms.length, 'movimento', 'movimentos')}`,
+    campos: `<label>Categoria<select id="k-c">${op('', 'Escolhe uma categoria', c0)}${cats.filter(c => c.t === tp && (!c.o || c.id === c0)).map(c => op(c.id, c.nome, c0)).join('')}</select></label><label id="k-sub" hidden>Subcategoria (opcional)<select id="k-sc"></select></label><label id="k-subn" hidden>Nome da subcategoria<input id="k-sn" autocomplete="off" maxlength="40"></label>${fora ? `<p class="nota">${plural(fora, 'movimento fica como está', 'movimentos ficam como estão')}, por ser transferência entre contas ou pagamento do cartão já desmembrado.</p>` : ''}`,
+    guardar: async () => {
+      const c = $('k-c').value, f = s.falta(), mud = []; if (!c) return 'Escolhe uma categoria.'; if (f) return f; const sc = s.guardar(mud, c), antes = sel;
+      mud.push(...ms.flatMap(m => mudaMov(m, { ...m, c, sc, a: 0 }))); sel = null; if (await aplicar(mud, `${plural(ms.length, 'movimento mudado', 'movimentos mudados')}.`)) return ''; sel = antes; desenhar(); return 'Não consegui guardar. Tenta outra vez.';
+    },
+  });
+  s.por(c0, s0); $('k-c').onchange = () => s.por($('k-c').value);
+}
 function lista() {
   const q = filtro.q.trim(), v = filtrados(); if (sel) { const ids = new Set(v.map(m => m.id)); sel = new Set([...sel].filter(id => ids.has(id))); }
   if (!v.length) return `<p class="nota">${movs.length ? 'Nenhum movimento encontrado.' : 'Ainda não há movimentos. Insere um extrato para começar.'}</p>`;
@@ -366,8 +407,8 @@ function lista() {
 }
 function categorias() {
   const t = globalThis.Planos.contar(movs, regra()).filter(m => m.d.startsWith(mes)), soma = id => t.filter(m => m.c === id).reduce((a, m) => a + m.v, 0);
-  const bloco = (tp, nome) => `<section class="cartao"><h2>${nome}</h2><div>${cats.filter(c => c.t === tp).map(c => `<div class="mov"><button type="button" data-editcat="${esc(c.id)}">${I.categoria(c.id)}<span class="d">${esc(c.nome)}</span><span class="val">${eur(soma(c.id))}</span><small>${c.o ? 'Escondida' : tp === 'd' ? [c.ob ? 'Obrigatória' : '', esc(mais.grupos().find(g => g.id === c.gr)?.nome || ''), c.l ? 'Limite de ' + eur(c.l) + ' por mês' : ''].filter(Boolean).join(' · ') || 'Sem limite' : ''}</small></button></div>`).join('')}</div></section>`;
-  return `<div class="larg corpo">${avisoExemplo()}<div class="cab"><div><h1>Categorias</h1><p class="nota">Clica numa categoria para mudar o nome, o grupo, o limite mensal ou se é obrigatória.</p></div><div class="acoes"><button type="button" class="link" data-limite>${limite ? `Limite total: ${eur(limite)} por mês` : 'Definir limite total'}</button><button type="button" class="forte" data-novacat>Nova categoria</button></div></div>${navMes()}<div class="pares">${bloco('d', 'Despesas')}${bloco('r', 'Receitas')}</div>
+  const bloco = (tp, nome) => `<section class="cartao"><h2>${nome}</h2><div>${cats.filter(c => c.t === tp).map(c => `<div class="mov"><button type="button" data-editcat="${esc(c.id)}">${I.categoria(c.id)}<span class="d">${esc(c.nome)}</span><span class="val">${eur(soma(c.id))}</span><small>${c.o ? 'Escondida' : tp === 'd' ? [c.ob ? 'Obrigatória' : '', esc(mais.grupos().find(g => g.id === c.gr)?.nome || ''), c.l ? 'Limite de ' + eur(c.l) + ' por mês' : ''].filter(Boolean).join(' · ') || 'Sem limite' : ''}${!c.o && subsDe(c.id).length ? `${tp === 'd' ? ' · ' : ''}${esc(subsDe(c.id).map(x => x.n).join(', '))}` : ''}</small></button></div>`).join('')}</div></section>`;
+  return `<div class="larg corpo">${avisoExemplo()}<div class="cab"><div><h1>Categorias</h1><p class="nota">Clica numa categoria para mudar o nome, as subcategorias, o grupo, o limite mensal ou se é obrigatória.</p></div><div class="acoes"><button type="button" class="link" data-limite>${limite ? `Limite total: ${eur(limite)} por mês` : 'Definir limite total'}</button><button type="button" class="forte" data-novacat>Nova categoria</button></div></div>${navMes()}<div class="pares">${bloco('d', 'Despesas')}${bloco('r', 'Receitas')}</div>
     ${mais.cartaoContas()}<section class="cartao" id="receitas"><h2>Mês das receitas</h2>${mais.notaReceitas()}</section>
     ${mais.cartaoGrupos()}
     <section class="cartao"><h2>Extratos inseridos</h2>${imports.length ? `<div>${imports.map(i => `<div class="mov simples"><div style="padding:10px 0"><span class="d">${esc(i.f)}</span><br><small>${esc(i.b)} · ${plural(i.q, 'movimento', 'movimentos')}</small></div><div class="acoes" style="grid-column:auto"><button type="button" class="link" data-mudarconta="${esc(i.id)}">Mudar de conta</button><button type="button" class="link" data-retirar="${esc(i.id)}">Retirar</button></div></div>`).join('')}</div>` : '<p class="nota">Ainda não inseriste nenhum.</p>'}</section>
@@ -383,12 +424,12 @@ function biblioteca() {
     ${dic.length ? `<div class="filtros"><input id="qd" type="search" placeholder="Procurar" aria-label="Procurar na biblioteca" value="${esc(filtro.d)}"></div><div id="listadic">${listaDic()}</div>` : '<p class="nota">Ainda está vazia. Quando um extrato trouxer um movimento desconhecido, a app pergunta-te o que é e guarda aqui a resposta.</p>'}</section></div>`;
 }
 function listaDic() {
-  const q = L.norm(filtro.d.trim()), v = dic.filter(e => !q || L.norm(`${e.n} ${e.o} ${e.k} ${nomeCat(e.c)}`).includes(q));
-  return v.map(e => `<div class="mov"><button type="button" data-dic="${esc(e.id)}">${I.categoria(e.c)}<span class="d">${esc(e.n || e.o)}</span><span class="val">${esc(nomeCat(e.c))}</span><small>${!e.s && !e.x && L.transferencia(e.k) ? 'Transferência, pergunta sempre · ' : ''}${e.x ? 'Contém: ' : ''}${esc(e.k)} · ${e.t === 'r' ? 'Receita' : 'Despesa'}</small></button></div>`).join('') || '<p class="nota">Nada encontrado.</p>';
+  const q = L.norm(filtro.d.trim()), v = dic.filter(e => !q || L.norm(`${e.n} ${e.o} ${e.k} ${nomeCompleto(e)}`).includes(q));
+  return v.map(e => `<div class="mov"><button type="button" data-dic="${esc(e.id)}">${I.categoria(e.c)}<span class="d">${esc(e.n || e.o)}</span><span class="val">${esc(nomeCompleto(e))}</span><small>${!e.s && !e.x && L.transferencia(e.k) ? 'Transferência, pergunta sempre · ' : ''}${e.x ? 'Contém: ' : ''}${esc(e.k)} · ${e.t === 'r' ? 'Receita' : 'Despesa'}</small></button></div>`).join('') || '<p class="nota">Nada encontrado.</p>';
 }
 const mais = globalThis.criarMais({
   get regra() { return regra(); }, bancos: L.CONTAS.filter(x => x !== 'Dinheiro'), bancoDe: b => bancoDe(b), contas: () => contas(), contasEmUso: () => contasEmUso(), mudouNome: (a, b) => { if (filtro.b === a) { filtro.b = b; desenhar(); } },
-  get docs() { return docs; }, get movs() { return movs; }, get cats() { return cats; }, get imports() { return imports; }, get mes() { return mes; },
+  get docs() { return docs; }, get movs() { return movs; }, get cats() { return cats; }, get subs() { return subs; }, subDe, get imports() { return imports; }, get mes() { return mes; },
   esc, eur, campoEur, plural, nomeMes, dataF, dataCurta, op, avisar, aplicar, novoId, nomeCat, navMes, avisoExemplo, desenhar: () => desenhar(), irPara: h => irPara(h),
 });
 const ecras = { resumo, movimentos, categorias, biblioteca, ...mais.ecras }, ecra = () => ecras[location.hash.slice(1)] ? location.hash.slice(1) : 'resumo';
@@ -415,13 +456,15 @@ main.addEventListener('click', async e => {
   if ('selecionar' in d) { sel = sel ? null : new Set(); desenhar(); main.querySelector('[data-selecionar]')?.focus(); return; }
   if ('seltodos' in d) { const v = filtrados(); sel = new Set(sel.size === v.length ? [] : v.map(m => m.id)); $('lista').innerHTML = lista(); main.querySelector('[data-seltodos]')?.focus(); return; }
   if ('apagarsel' in d) return apagarSel();
+  if ('catsel' in d) return categorizarSel();
+  if (d.fsub) { filtro.s = filtroSub() === d.fsub ? '' : d.fsub; filtro.sde = filtro.c; mostrar = 200; desenhar(); main.querySelector(`[data-fsub="${d.fsub}"]`)?.focus(); return; }
   if ('importar' in d) $('ficheiros').click();
   else if ('novo' in d) abrirMov();
   else if (d.mov) abrirMov(movs.find(m => m.id === d.mov));
   else if (d.mes) { mes = L.somaMes(mes, +d.mes); mostrar = 200; desenhar(); main.querySelector(`[data-mes="${d.mes}"]`)?.focus(); }
-  else if ('limpar' in d) { filtro.c = filtro.t = filtro.b = filtro.q = ''; desenhar(); $('fp').focus(); }
+  else if ('limpar' in d) { filtro.c = filtro.s = filtro.t = filtro.b = filtro.q = ''; desenhar(); $('fp').focus(); }
   else if (d.ir) { if (d.ir.length === 4) { mes = d.ir + mes.slice(4); filtro.p = 'ano'; } else { mes = d.ir; filtro.p = 'mes'; } desenhar(); main.querySelector(`[data-ir="${d.ir}"]`)?.focus(); }
-  else if (d.cat) { filtro.c = d.cat; filtro.q = ''; irPara('movimentos'); }
+  else if (d.cat) { filtro.s = ''; filtro.c = d.cat; filtro.q = ''; irPara('movimentos'); }
   else if ('mais' in d) { mostrar += 200; $('lista').innerHTML = lista(); }
   else if (d.editcat) abrirCat(cats.find(c => c.id === d.editcat));
   else if ('novacat' in d) abrirCat();
@@ -460,17 +503,17 @@ main.addEventListener('change', e => {
 /* Guarda uma associação na biblioteca e aplica-a aos movimentos com o mesmo texto que não foram mudados à mão.
    Junta tudo a mud e devolve quantos outros movimentos mudaram. */
 function associar(mud, e, fora, soSem) {
-  const id = e.id || dic.find(x => x.t === e.t && x.k === e.k)?.id || novoId(), ent = { t: e.t, k: e.k, o: e.o, n: e.n, c: e.c, x: e.x || 0, s: 1 };
+  const id = e.id || dic.find(x => x.t === e.t && x.k === e.k)?.id || novoId(), ent = { t: e.t, k: e.k, o: e.o, n: e.n, c: e.c, sc: e.sc || '', x: e.x || 0, s: 1 };
   mud.push(['dic', 'r', id, ent]);
   const g = L.criarAdivinho([...dic.filter(x => x.id !== id), { ...ent, id }]); let n = 0;
-  for (const m of movs) if (m.id !== fora && !m.par && m.a && (!soSem || m.c === L.SEM) && m.o && m.t === e.t && (m.c !== e.c || (e.n && m.n !== e.n)) && g(m.o, m.t).e === id) {
-    n++; mud.push(...mudaMov(m, { ...m, c: e.c, n: e.n || m.n, a: 2 }));
+  for (const m of movs) if (m.id !== fora && !m.par && m.a && (!soSem || m.c === L.SEM) && m.o && m.t === e.t && (m.c !== e.c || (e.n && m.n !== e.n) || (e.sc && m.sc !== e.sc)) && g(m.o, m.t).e === id) {
+    n++; mud.push(...mudaMov(m, { ...m, c: e.c, sc: e.sc || (m.c === e.c ? m.sc : ''), n: e.n || m.n, a: 2 }));
   }
   return n;
 }
 function lembrarTexto(mud, m) {
   if (m.c === L.SEM || !L.chave(m.o)) return 0; const ja = dic.find(x => x.t === m.t && x.k === L.chave(m.o));
-  return associar(mud, { ...ja, t: m.t, k: L.chave(m.o), o: m.o, n: m.n, c: m.c }, m.id);
+  return associar(mud, { ...ja, t: m.t, k: L.chave(m.o), o: m.o, n: m.n, c: m.c, sc: m.sc }, m.id);
 }
 function guardarMov(antes, depois, lembrar, mais = []) {
   const mud = [...mudaMov(antes, depois), ...mais], n = lembrar ? lembrarTexto(mud, depois) : 0;
@@ -495,15 +538,16 @@ function mostrarPergunta() {
   $('p-det').textContent = [L.conta(m), m.pm ? `compra de ${dataCurta(m.od)}` : dataCurta(m.d), ms.length > 1 ? `e mais ${ms.length - 1} com o mesmo texto` : ''].filter(Boolean).join(', ');
   $('p-n').value = m.o ? m.n : ''; $('p-c').innerHTML = `<option value="">Escolhe uma categoria</option>${opcoes(m.t, '', true)}<option value="+">Criar nova categoria…</option>`;
   ladoOutro.limpar(); ladoOutro.por('', 'Indico depois'); $('q-ct-nome').textContent = m.t === 'd' ? 'Conta onde entrou o dinheiro' : 'Conta de onde saiu o dinheiro'; verOutra();
-  $('p-nova').hidden = true; $('p-nc').value = ''; $('p-lemb').hidden = !texto; $('p-l').checked = texto && !L.transferencia(m.o);
+  subP.por(''); $('p-nova').hidden = true; $('p-nc').value = ''; $('p-lemb').hidden = !texto; $('p-l').checked = texto && !L.transferencia(m.o);
   const ult = texto && movs.find(x => x.id !== m.id && x.t === m.t && x.c !== L.SEM && L.chave(x.o) === L.chave(m.o));
-  $('p-ult').textContent = ult ? `Outro movimento com este texto, de ${dataCurta(ult.d)}: ${ult.n}, ${nomeCat(ult.c)}.` : ''; $('p-erro').textContent = '';
+  $('p-ult').textContent = ult ? `Outro movimento com este texto, de ${dataCurta(ult.d)}: ${ult.n}, ${nomeCompleto(ult)}.` : ''; $('p-erro').textContent = '';
   if ($('dperg').open) { $('p-n').focus(); $('p-n').select(); }
 }
 // Numa transferência entre contas próprias, pergunta logo qual é a outra conta
 const emPergunta = () => movs.filter(m => fila[0]?.includes(m.id)), ladoOutro = campoConta('q', () => { const ms = emPergunta(), m = ms[0]; return m && ms.length === 1 && $('p-c').value === L.PROPRIAS ? { t: m.t === 'd' ? 'r' : 'd', v: m.v, d: m.d } : null; });
+const subP = campoSub('p'), subF = campoSub('f'), subD = campoSub('d');
 const verOutra = () => { $('q-conta').hidden = $('p-c').value !== L.PROPRIAS; ladoOutro.ver(); };
-$('p-c').onchange = () => { verOutra(); $('p-nova').hidden = $('p-c').value !== '+'; if ($('p-c').value === '+') $('p-nc').focus(); };
+$('p-c').onchange = () => { verOutra(); subP.por($('p-c').value); $('p-nova').hidden = $('p-c').value !== '+'; if ($('p-c').value === '+') $('p-nc').focus(); };
 $('p-saltar').onclick = () => { fila.shift(); mostrarPergunta(); };
 $('dperg').onclose = () => { const f = aoAcabar; aoAcabar = null; fila = []; if (respostas) avisar(`${plural(respostas, 'resposta guardada', 'respostas guardadas')}. Podes mudá-las na Biblioteca ou no próprio movimento.`); else f?.(); };
 let aGuardar = false;
@@ -512,13 +556,14 @@ $('fperg').onsubmit = async e => {
   const ms = movs.filter(m => fila[0].includes(m.id)), m = ms[0], mud = []; let c = $('p-c').value; const n = $('p-n').value.trim() || m.n;
   if (!c) { $('p-c').focus(); return $('p-erro').textContent = 'Escolhe uma categoria, ou salta este movimento.'; }
   if (c === L.PROPRIAS) { const f = ms.some(x => x.pm) ? SO_COMPRA : ladoOutro.falta() || (ms.some(x => L.conta(x) === ladoOutro.nome()) ? 'Escolhe uma conta diferente da do extrato.' : ''); if (f) return $('p-erro').textContent = f; }
+  { const f = subP.falta(); if (f) return $('p-erro').textContent = f; }
   if (c === '+') {
     const nome = $('p-nc').value.trim(); if (!nome) { $('p-nc').focus(); return $('p-erro').textContent = 'Dá um nome à nova categoria.'; }
     const ja = cats.find(x => x.t === m.t && !x.o && L.norm(x.nome) === L.norm(nome)); c = ja?.id || novoId();
     if (!ja) mud.push(['cats', 'c', c, { nome, t: m.t, l: 0, o: 0 }]);
   }
-  const lembrar = L.chave(m.o) && $('p-l').checked;
-  if (lembrar) associar(mud, { t: m.t, k: L.chave(m.o), o: m.o, n, c }, '', true); else for (const x of ms) mud.push(...mudaMov(x, { ...x, n, c, a: 0 }));
+  const lembrar = L.chave(m.o) && $('p-l').checked, sc = subP.guardar(mud, c);
+  if (lembrar) associar(mud, { t: m.t, k: L.chave(m.o), o: m.o, n, c, sc }, '', true); else for (const x of ms) mud.push(...mudaMov(x, { ...x, n, c, sc, a: 0 }));
   if (c === L.PROPRIAS && ladoOutro.nome()) for (const x of ms) {
     const y = ladoOutro.achado(); ligar(mud, { antes: x, depois: { ...x, n } }, y ? { antes: y, depois: y } : { antes: null, depois: novoLado(x.t === 'd' ? 'r' : 'd', { v: x.v, d: x.d, ct: ladoOutro.nome(), n }) });
   }
@@ -533,15 +578,16 @@ const catsDic = sel => $('d-c').innerHTML = `<option value="">Escolhe uma catego
 function abrirDic(e) {
   if (!armazem) return avisar(problema || 'Os teus dados ainda estão a abrir.');
   dicEd = e || null; $('ddic-t').textContent = e ? 'Editar associação' : 'Nova associação'; $('d-k').value = e?.k || ''; $('d-n').value = e?.n || ''; $('d-tipo').hidden = !!e;
-  $(e?.t === 'r' ? 'd-r' : 'd-d').checked = true; catsDic(e?.c); $('d-apagar').hidden = !e; $('d-erro').textContent = ''; $('ddic').showModal();
+  $(e?.t === 'r' ? 'd-r' : 'd-d').checked = true; catsDic(e?.c); subD.por(e?.c, e?.sc); $('d-apagar').hidden = !e; $('d-erro').textContent = ''; $('ddic').showModal();
 }
-$('d-d').onchange = $('d-r').onchange = () => catsDic();
+$('d-d').onchange = $('d-r').onchange = () => { catsDic(); subD.por(''); }; $('d-c').onchange = () => subD.por($('d-c').value);
 $('fdic').onsubmit = async ev => {
   ev.preventDefault(); const erro = t => $('d-erro').textContent = t, t = $('d-r').checked ? 'r' : 'd', c = $('d-c').value, igual = dicEd && $('d-k').value.trim() === dicEd.k, k = igual ? dicEd.k : L.chave($('d-k').value);
   if (!/[A-Z0-9]/.test(k)) { $('d-k').focus(); return erro('Escreve o texto que aparece no extrato.'); }
   if (!c) { $('d-c').focus(); return erro('Escolhe uma categoria.'); }
   if (dic.some(x => x.id !== dicEd?.id && x.t === t && x.k === k)) return erro('Já existe uma associação com este texto.');
-  const mud = [], n = associar(mud, { id: dicEd?.id, t, k, o: dicEd?.o || $('d-k').value.trim(), n: $('d-n').value.trim(), c, x: igual ? dicEd.x : 1 });
+  const f = subD.falta(); if (f) return erro(f);
+  const mud = [], sc = subD.guardar(mud, c), n = associar(mud, { id: dicEd?.id, t, k, o: dicEd?.o || $('d-k').value.trim(), n: $('d-n').value.trim(), c, sc, x: igual ? dicEd.x : 1 });
   if (await aplicar(mud, `Associação guardada${n ? ` e aplicada a ${plural(n, 'movimento', 'movimentos')}` : ''}.`)) $('ddic').close();
 };
 $('d-apagar').onclick = async () => { if (await aplicar([['dic', 'r', dicEd.id, null]], 'Associação apagada. Os movimentos ficam como estão.')) $('ddic').close(); };
@@ -606,7 +652,7 @@ function desmembrar(m, nome, r) {
     guardar: async () => {
       if (L.somaCartao(ls) !== m.v) return 'O total do cartão ainda não é igual ao que saiu da conta. Não alterei nada.';
       const g = novoId(), adivinha = L.criarAdivinho(dic, eliminadas(), catVisa);
-      const novos = ls.filter(l => l.fica).map((l, i) => { const s = adivinha(l.n, l.t), c = s.c === L.PROPRIAS || s.c === catVisa ? L.SEM : s.c; return { id: g + i.toString(36).padStart(3, '0'), d: m.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: '', ct: VISA, pm: m.id, c, a: s.e ? 2 : 1, g: '' }; });
+      const novos = ls.filter(l => l.fica).map((l, i) => { const s = adivinha(l.n, l.t), c = s.c === L.PROPRIAS || s.c === catVisa ? L.SEM : s.c; return { id: g + i.toString(36).padStart(3, '0'), d: m.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: '', ct: VISA, pm: m.id, c, sc: s.sc, a: s.e ? 2 : 1, g: '' }; });
       const txt = `Pagamento desmembrado em ${plural(novos.length, 'movimento', 'movimentos')}.`, ok = await aplicar([...mudaMov(m, { ...m, c: L.CARTAO, c0: m.c, a: 0 }), ...novos.flatMap(x => mudaMov(null, x))], txt);
       if (!ok) return 'Não consegui guardar. Tenta outra vez.'; const volta = desfazer, q = new Set(novos.map(x => x.id));
       setTimeout(() => perguntar(x => q.has(x.id), txt, () => avisar(txt, volta))); return '';
@@ -630,7 +676,7 @@ $('dmov').onclose = () => emEdicao = null;
 function verTipo() {
   const t = tipoMov(), e = t === 'e', preso = !!emEdicao && (!!emEdicao.pm || emEdicao.c === L.CARTAO);
   $('f-tipo').hidden = $('f-v').disabled = preso; $('f-data').disabled = !!emEdicao?.pm;
-  $('f-conta').hidden = t === 'r' || (!e && !!emEdicao?.b); $('g-conta').hidden = t === 'd' || (!e && !!emEdicao?.b); $('f-cats').hidden = e || emEdicao?.c === L.CARTAO; if (preso) $('f-conta').hidden = $('g-conta').hidden = true; ladoSai.ver(); ladoEnt.ver();
+  $('f-conta').hidden = t === 'r' || (!e && !!emEdicao?.b); $('g-conta').hidden = t === 'd' || (!e && !!emEdicao?.b); $('f-cats').hidden = e || emEdicao?.c === L.CARTAO; if (preso) $('f-conta').hidden = $('g-conta').hidden = true; if ($('f-cats').hidden) subF.esconder(); ladoSai.ver(); ladoEnt.ver();
 }
 function abrirMov(m, entre) {
   if (!armazem) return avisar(problema || 'Os teus dados ainda estão a abrir.');
@@ -638,7 +684,7 @@ function abrirMov(m, entre) {
   $('dmov-t').textContent = m ? 'Editar movimento' : 'Novo movimento'; $('f-apagar').hidden = !m; $('f-erro').textContent = '';
   $(e ? 'f-e' : m?.t === 'r' ? 'f-r' : 'f-d').checked = true; $('f-v').value = m ? campoEur(m.v) : ''; $('f-n').value = m?.n || '';
   const hoje = L.iso(new Date()); $('f-data').value = m?.d || (hoje.startsWith(mes) ? hoje : mes + '-01');
-  $('f-orig').textContent = m?.b ? `${m.b}: ${m.o}` : ''; $('f-lemb').hidden = !m?.o; $('f-l').checked = false; preencherCats(m && !e ? m.c : L.SEM);
+  $('f-orig').textContent = m?.b ? `${m.b}: ${m.o}` : ''; $('f-lemb').hidden = !m?.o; $('f-l').checked = false; preencherCats(m && !e ? m.c : L.SEM); subF.por($('f-c').value, m?.sc);
   const vazio = m ? 'Sem conta indicada' : 'Escolhe a conta'; ladoSai.limpar(); ladoEnt.limpar(); ladoSai.por(L.conta(sai || {}), vazio, sai?.b); ladoEnt.por(L.conta(ent || {}), vazio, ent?.b);
   const pago = m?.c === L.CARTAO, pai = m && pagamentoDe(m);
   if (pago) $('f-lemb').hidden = true; if (pai) $('f-apagar').hidden = true;
@@ -649,9 +695,9 @@ function abrirMov(m, entre) {
 $('f-d').onchange = $('f-r').onchange = $('f-e').onchange = () => {
   // Num movimento à mão, a conta já escolhida passa para o outro lado quando muda entre despesa e receita
   const t = tipoMov(), [para, de] = t === 'r' ? ['g-ct', 'f-ct'] : ['f-ct', 'g-ct']; if (t !== 'e' && !$(para).value && $(de).value && $(de).value !== '+' && !$(de).disabled) { $(para).value = $(de).value; $(de).value = ''; }
-  preencherCats(L.SEM); verTipo();
+  preencherCats(L.SEM); subF.por(''); verTipo();
 };
-$('f-c').onchange = () => { if ($('f-c').value === L.PROPRIAS) { if (emEdicao?.pm) { $('f-c').value = emEdicao.c; return $('f-erro').textContent = SO_COMPRA; } $('f-e').checked = true; verTipo(); } };
+$('f-c').onchange = () => { if ($('f-c').value === L.PROPRIAS) { if (emEdicao?.pm) { $('f-c').value = emEdicao.c; return $('f-erro').textContent = SO_COMPRA; } $('f-e').checked = true; verTipo(); } else subF.por($('f-c').value); };
 $('f-v').oninput = $('f-data').oninput = verTipo;
 $('fmov').onsubmit = async e => {
   e.preventDefault(); const v = L.lerValor($('f-v').value), d = $('f-data').value, erro = t => $('f-erro').textContent = t, t = tipoMov(), m0 = emEdicao, par = parDe(m0);
@@ -665,12 +711,13 @@ $('fmov').onsubmit = async e => {
     if (!ct && (!m0 || m0.ct)) { $(t === 'r' ? 'g-ct' : 'f-ct').focus(); return erro('Escolhe a conta.'); }
   }
   let c = m0?.c === L.CARTAO ? m0.c : $('f-c').value; const n = $('f-n').value.trim();
-  let a = m0 && m0.c === c ? m0.a : 0;
-  if (!m0 && c === L.SEM && n) { c = L.criarAdivinho(dic, eliminadas(), catVisa)(n, t).c; a = 1; }
-  const m = { ...(m0 || { id: novoId(), od: d, o: '', b: '', g: '' }), d, t, v, c, a, ct, par: '', n: n || (c === L.SEM ? 'Sem descrição' : nomeCat(c)) };
-  const lembrar = !!m.o && $('f-l').checked; if (m0 && (lembrar || m.c !== m0.c || m.n !== m0.n)) m.a = lembrar ? 2 : 0;
+  const fs = subF.falta(); if (fs) return erro(fs);
+  let a = m0 && m0.c === c ? m0.a : 0; const novas = []; let sc = subF.guardar(novas, c);
+  if (!m0 && c === L.SEM && n) { const s = L.criarAdivinho(dic, eliminadas(), catVisa)(n, t); c = s.c; sc = s.sc || ''; a = 1; }
+  const m = { ...(m0 || { id: novoId(), od: d, o: '', b: '', g: '' }), d, t, v, c, sc, a, ct, par: '', n: n || (c === L.SEM ? 'Sem descrição' : nomeCat(c)) };
+  const lembrar = !!m.o && $('f-l').checked; if (m0 && (lembrar || m.c !== m0.c || m.n !== m0.n || sc !== (subDe(m0)?.id || ''))) m.a = lembrar ? 2 : 0;
   // Deixou de ser transferência: o outro lado fica por categorizar se veio de um extrato; se foi escrito à mão, sai
-  fim(await guardarMov(m0, m, lembrar, m0?.c === L.CARTAO ? comprasDe(m0).flatMap(x => mudaMov(x, { ...x, d })) : par ? mudaMov(par, par.b ? { ...par, par: '', c: L.SEM, a: 0 } : null) : []));
+  fim(await guardarMov(m0, m, lembrar, [...novas, ...(m0?.c === L.CARTAO ? comprasDe(m0).flatMap(x => mudaMov(x, { ...x, d })) : par ? mudaMov(par, par.b ? { ...par, par: '', c: L.SEM, a: 0 } : null) : [])]));
 };
 async function entreAsContas({ v, d, m0, par, erro, fim }) {
   const f = ladoSai.falta() || ladoEnt.falta(); if (f) return erro(f);
@@ -702,14 +749,24 @@ let catEd = null;
 function abrirCat(c) {
   if (!armazem) return avisar(problema || 'Os teus dados ainda estão a abrir.');
   catEd = c || null; $('dcat-t').textContent = c ? 'Editar categoria' : 'Nova categoria'; $('c-n').value = c?.nome || ''; $('c-l').value = c?.l ? campoEur(c.l) : '';
-  $('c-tipo').hidden = !!c; $(c?.t === 'r' ? 'c-r' : 'c-d').checked = true; $('c-lim').hidden = $('c-extra').hidden = c?.t === 'r'; $('c-g').innerHTML = op('', 'Sem grupo', c?.gr) + mais.grupos().map(g => op(g.id, g.nome, c?.gr)).join(''); $('c-ob').checked = !!c?.ob; $('c-ocultar').hidden = $('c-eliminar').hidden = !c; $('c-ocultar').textContent = c?.o ? 'Voltar a mostrar' : 'Esconder'; $('c-erro').textContent = ''; $('dcat').showModal();
+  $('c-tipo').hidden = !!c; $(c?.t === 'r' ? 'c-r' : 'c-d').checked = true; $('c-lim').hidden = $('c-extra').hidden = c?.t === 'r'; $('c-g').innerHTML = op('', 'Sem grupo', c?.gr) + mais.grupos().map(g => op(g.id, g.nome, c?.gr)).join(''); $('c-ob').checked = !!c?.ob; $('c-ocultar').hidden = $('c-eliminar').hidden = !c; $('c-ocultar').textContent = c?.o ? 'Voltar a mostrar' : 'Esconder'; $('c-erro').textContent = ''; $('c-lsubs').innerHTML = ''; subsDe(c?.id).forEach(linhaSub); $('dcat').showModal();
 }
+function linhaSub(x) {
+  const l = document.createElement('div'); l.className = 'lsub'; l.innerHTML = `<input autocomplete="off" maxlength="40" aria-label="Nome da subcategoria" value="${esc(x?.n || '')}" data-id="${esc(x?.id || '')}"><button type="button" class="link" aria-label="Retirar ${esc(x?.n || 'esta subcategoria')}">Retirar</button>`;
+  l.lastChild.onclick = () => { l.remove(); $('c-maissub').focus(); }; $('c-lsubs').append(l); return l.firstChild;
+}
+$('c-maissub').onclick = () => linhaSub().focus();
 $('c-d').onchange = $('c-r').onchange = () => $('c-lim').hidden = $('c-extra').hidden = $('c-r').checked;
 const guardarCat = (o, txt) => aplicar([['cats', 'c', catEd?.id || novoId(), o]], txt);
 $('fcat').onsubmit = async e => {
   e.preventDefault(); const nome = $('c-n').value.trim(), t = catEd?.t || ($('c-r').checked ? 'r' : 'd'), lt = $('c-l').value.trim(), l = lt && t === 'd' ? L.lerValor(lt) : 0;
   if (!nome) return $('c-erro').textContent = 'Dá um nome à categoria.'; if (l === null) return $('c-erro').textContent = 'O limite tem de ser um número, por exemplo 200.';
-  if (await guardarCat({ nome, t, l, o: catEd?.o || 0, ...(t === 'd' ? { gr: $('c-g').value, ob: $('c-ob').checked ? 1 : 0 } : {}) }, 'Categoria guardada.')) $('dcat').close();
+  const id = catEd?.id || novoId(), ls = [...$('c-lsubs').querySelectorAll('input')].map(x => ({ id: x.dataset.id, n: x.value.trim() })).filter(x => x.id || x.n), ficam = new Set(ls.map(x => x.id));
+  if (ls.some(x => !x.n)) return $('c-erro').textContent = 'Dá um nome à subcategoria, ou retira-a.'; if (new Set(ls.map(x => L.norm(x.n))).size < ls.length) return $('c-erro').textContent = 'Há duas subcategorias com o mesmo nome.';
+  // Retirar uma subcategoria não mexe nos movimentos: ficam só com a categoria
+  const fora = new Set(subsDe(catEd?.id).filter(x => !ficam.has(x.id)).map(x => x.id)), limpa = movs.filter(m => fora.has(m.sc));
+  const mud = [['cats', 'c', id, { nome, t, l, o: catEd?.o || 0, ...(t === 'd' ? { gr: $('c-g').value, ob: $('c-ob').checked ? 1 : 0 } : {}) }], ...ls.filter(x => porSub.get(x.id)?.n !== x.n).map(x => ['subs', 'z', x.id || novoId(), { n: x.n, c: id }]), ...[...fora].map(x => ['subs', 'z', x, null]), ...limpa.flatMap(m => mudaMov(m, { ...m, sc: '' })), ...dic.filter(e => fora.has(e.sc)).map(e => ['dic', 'r', e.id, { sc: '' }])];
+  if (await aplicar(mud, `Categoria guardada.${limpa.length ? ` ${plural(limpa.length, 'movimento ficou', 'movimentos ficaram')} sem subcategoria.` : ''}`)) $('dcat').close();
 };
 $('c-ocultar').onclick = async () => { if (await guardarCat({ nome: catEd.nome, t: catEd.t, l: catEd.l || 0, o: catEd.o ? 0 : 1 }, catEd.o ? 'Categoria visível.' : 'Categoria escondida. Os movimentos mantêm-na.')) $('dcat').close(); };
 $('c-eliminar').onclick = () => { $('dcat').close(); mais.eliminarCat(catEd); };
@@ -719,7 +776,7 @@ async function exportar(tipo) {
   const csv = tipo === 'csv', nome = csv ? 'movimentos.csv' : `copia-gestao-financeira-${L.iso(new Date())}.${globalThis.disco ? 'cofre' : 'json'}`;
   if (!csv && armazem?.modo === 'exemplo') return avisar('Sai do exemplo para fazeres uma cópia dos teus dados.');
   try {
-  const data = csv ? L.paraCsv([...movs].reverse(), nomeCat) : globalThis.disco ? await globalThis.disco.copia() : JSON.stringify({ app: 'gestao-financeira', versao: 1, docs });
+  const data = csv ? L.paraCsv([...movs].reverse(), nomeCat, m => subDe(m)?.n || '') : globalThis.disco ? await globalThis.disco.copia() : JSON.stringify({ app: 'gestao-financeira', versao: 1, docs });
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   } catch { avisar('O ficheiro não foi guardado.'); }
 }
@@ -733,11 +790,11 @@ $('copia').onchange = async e => {
     // A cópia pode ter movimentos em categorias entretanto eliminadas: voltam a existir
     for (const id of eliminadas()) if (!j.docs.cats?.c?.[id]?.x) mud.push(['cats', 'c', id, { x: null }]);
     for (const [doc, v] of Object.entries(j.docs)) {
-      const campo = /^m\d{4}-\d\d$/.test(doc) ? 'movs' : { cats: 'c', imports: 'i', dic: 'r', grupos: 'g', objs: 'o', alertas: 'a', saldos: 's', contas: 'k', inv: 'p' }[doc]; if (!campo) continue;
+      const campo = /^m\d{4}-\d\d$/.test(doc) ? 'movs' : { cats: 'c', imports: 'i', dic: 'r', grupos: 'g', objs: 'o', alertas: 'a', saldos: 's', contas: 'k', subs: 'z', inv: 'p' }[doc]; if (!campo) continue;
       if (doc === 'inv') for (const [m, x] of limpos(v.f)) { if (!/^[A-Z]{3}$/.test(m) || !(x.p > 0) || !L.valida(x.d)) throw 0; mud.push(['inv', 'f', m, { p: x.p, d: x.d }]); }
       if (doc === 'inv') for (const [id, x] of limpos(v.d)) { if (!/^[\w-]{1,60}$/.test(id) || !x.n || !x.cor || !L.valida(x.d) || !/^[A-Z]{3}$/.test(x.cur) || !Number.isSafeInteger(x.b) || !(x.i >= 0 && x.i <= x.b) || !(x.fx > 0)) throw 0; mud.push(['inv', 'd', id, x]); }
       for (const [id, x] of limpos(v[campo])) {
-        if (!/^[\w-]{1,60}$/.test(id) || (campo === 'movs' && !(L.valida(x.d) && doc === 'm' + x.d.slice(0, 7) && Number.isSafeInteger(x.v) && x.v > 0 && /^[dr]$/.test(x.t))) || (campo === 'r' && !(typeof x.k === 'string' && x.k && /^[dr]$/.test(x.t))) || (campo === 'p' && !(x.n && x.cor && x.q > 0 && x.pm > 0 && /^[A-Z]{3}$/.test(x.cur) && L.valida(x.pd))) || (campo === 's' && !(x.b && Number.isSafeInteger(x.v) && L.valida(x.d))) || (campo === 'a' && !(/^(t$|[cg]:)/.test(x.alvo) && /^[ma]$/.test(x.p) && /^[ero]$/.test(x.u) && x.v > 0)) || (campo === 'o' && !Number.isSafeInteger(x.v)) || (campo === 'g' && typeof x.nome !== 'string') || (campo === 'k' && !(typeof x.n === 'string' && x.n))) throw 0;
+        if (!/^[\w-]{1,60}$/.test(id) || (campo === 'movs' && !(L.valida(x.d) && doc === 'm' + x.d.slice(0, 7) && Number.isSafeInteger(x.v) && x.v > 0 && /^[dr]$/.test(x.t))) || (campo === 'r' && !(typeof x.k === 'string' && x.k && /^[dr]$/.test(x.t))) || (campo === 'p' && !(x.n && x.cor && x.q > 0 && x.pm > 0 && /^[A-Z]{3}$/.test(x.cur) && L.valida(x.pd))) || (campo === 's' && !(x.b && Number.isSafeInteger(x.v) && L.valida(x.d))) || (campo === 'a' && !(/^(t$|[cg]:)/.test(x.alvo) && /^[ma]$/.test(x.p) && /^[ero]$/.test(x.u) && x.v > 0)) || (campo === 'o' && !Number.isSafeInteger(x.v)) || (campo === 'g' && typeof x.nome !== 'string') || (campo === 'z' && !(typeof x.n === 'string' && x.n && typeof x.c === 'string' && x.c)) || (campo === 'k' && !(typeof x.n === 'string' && x.n))) throw 0;
         mud.push([doc, campo, id, campo === 'movs' ? campos(x) : x]);
       }
     }

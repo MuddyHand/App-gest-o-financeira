@@ -83,7 +83,7 @@
       const k = chave(desc); if (!k) return { c: SEM, n: '', e: '' };
       const e = exatas.get(t + k) || contem.find(e => e.t === t && ` ${k} `.includes(` ${e.k} `));
       if (e && transferencia(desc) && !e.s && !e.x) return { c: SEM, n: '', e: '' };
-      if (e) return { c: e.c, n: e.n, e: e.id };
+      if (e) return { c: e.c, n: e.n, e: e.id, ...(e.sc ? { sc: e.sc } : {}) };
       const s = norm(desc);
       const c = (t === 'd' ? REGRAS_D : REGRAS_R).find(([, r]) => r.test(s))?.[0] ?? SEM; return { c: c === 'visa' && visa !== 'visa' ? visa : fora.has(c) ? SEM : c, n: '', e: '' };
     };
@@ -189,9 +189,9 @@
   }
 
   const csvCampo = s => { s = String(s ?? ''); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const paraCsv = (movs, nomeCat) => '\ufeff' + ['Data;Tipo;Valor;Categoria;Descrição;Conta',
+  const paraCsv = (movs, nomeCat, nomeSub = () => '') => '\ufeff' + ['Data;Tipo;Valor;Categoria;Descrição;Conta;Subcategoria',
     ...movs.map(m => [m.d, m.t === 'r' ? 'Receita' : 'Despesa', (m.t === 'd' ? '-' : '') + (m.v / 100).toFixed(2).replace('.', ','),
-      ...[nomeCat(m.c), m.n, conta(m)].map(csvCampo)].join(';'))].join('\r\n');
+      ...[nomeCat(m.c), m.n, conta(m), nomeSub(m)].map(csvCampo)].join(';'))].join('\r\n');
 
   globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, CARTAO, eVisa, neutra, numeroConta, mesmoNumero, outraConta, prepararCartao, somaCartao, norm, chave, lerValor, transferencia, iso, diaNum, valida, somaMes, CONTAS, conta, mesmaConta, criarAdivinho, cruzar, acharPares, candidatos, entreContas, totais, intervalos, acumulado, paraCsv };
 })();
