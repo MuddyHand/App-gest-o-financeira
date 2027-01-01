@@ -206,3 +206,12 @@ test('dividendos: câmbio do dia, imposto, totais por mês e título e rendiment
   eq([r.b, r.i, r.l, r.meses[2], r.meses[3], r.total, r.u12, r.rend], [390, 100, 290, 250, 40, 1490, 290, 2]); eq(r.titulos.map(t => [t.n, t.ano, t.total, t.rend]), [['X', 200, 1400, 2], ['Y', 50, 50, null], ['Vendido', 40, 40, null]]);
   eq(P.dividendos([], pos, {}, 2026, '2026-12-31').rend, null);
 });
+test('objetivos em percentagem: rendimento real nos meses terminados, estimativa nos outros, atrasos repartidos', () => {
+  const rm = P.porMes([mv('2026-10-01', 'r', 100000, 'sal'), mv('2026-11-01', 'r', 200000, 'sal'), mv('2026-11-02', 'd', 180000, 'rest'), mv('2026-12-01', 'r', 300000, 'sal'), mv('2027-01-05', 'r', 1000, 'reemb')]), o = { pc: 1000 };
+  eq([P.metaMes(o, rm, '2026-11', '2027-01'), P.metaMes(o, rm, '2026-09', '2027-01').v], [{ v: 20000, rend: 200000, est: false }, 0]);
+  eq([P.metaMes(o, rm, '2027-01', '2027-01'), P.metaMes(o, rm, '2027-11', '2027-01').v, P.metaMes({ v: 5000 }, rm, '2026-11', '2027-01').v], [{ v: 20000, rend: 200000, est: true }, 20000, 5000]);
+  rm['2027-01'].rec = 250000; eq(P.metaMes(o, rm, '2027-01', '2027-01'), { v: 25000, rend: 250000, est: false });
+  let d = P.distribuir({ pc: 1000, ano: 2026, rm, agora: '2026-12' }); eq([d.alvo, d.poupado, d.falta], [60000, 120000, 0]);
+  rm['2026-10'].des = 100000; d = P.distribuir({ pc: 1000, ano: 2026, rm, agora: '2026-12' }); eq([d.alvo, d.poupado, d.falta, d.meses[11].plano], [60000, 20000, 40000, 40000]);
+  d = P.distribuir({ pc: 1000, ano: 2027, rm, agora: '2027-01' }); eq([d.meses[9].plano, d.meses[11].plano, d.meses.reduce((a, m) => a + m.plano, 0) === d.alvo], [10000, 30000, true]); eq(P.distribuir({ pc: 1000, ano: 2027, rm: {}, agora: '2027-01' }).alvo, 0);
+});

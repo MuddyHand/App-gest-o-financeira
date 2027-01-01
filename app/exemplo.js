@@ -17,7 +17,7 @@ globalThis.dadosExemplo = (hoje) => {
   const u = somaMes(ym, -1) + '-28';
   docs.imports.i = { e1: { f: 'exemplo-cgd.pdf', b: 'CGD', q: 9, em: u, s: 184230, sd: u }, e2: { f: 'exemplo-montepio.pdf', b: 'Banco Montepio', q: 2, em: u, s: 51260, sd: u }, e3: { f: 'exemplo-bcp.pdf', b: 'Millennium bcp', q: 3, em: u, s: 32018, sd: u } };
   const ano = ym.slice(0, 4);
-  docs.objs = { o: { m: { v: 25000 }, ['a' + ano]: { v: 420000 } } };
+  docs.objs = { o: { m: { v: 0, pc: 2000 }, ['a' + ano]: { v: 0, pc: 2000 } } };
   docs.alertas = { a: { a1: { alvo: 'c:rest', p: 'm', u: 'e', v: 6000 }, a2: { alvo: 'g:vida', p: 'm', u: 'r', v: 1000 }, a3: { alvo: 't', p: 'a', u: 'o', v: 9000 } } }; docs.cats.c._total.oa = 1600000;
   const div = (k, n, cor, b, i, cur = 'EUR', fx = 1) => ({ n, cor, d: somaMes(ym, -k) + '-15', b, i, cur, fx });
   docs.inv = { d: { d1: div(1, 'Ação Exemplo', 'Corretora B', 640, 96, 'USD', 1.1), d2: div(4, 'Ação Exemplo', 'Corretora B', 620, 93, 'USD', 1.09), d3: div(2, 'Banco Imaginário', 'Corretora B', 2400, 672), d4: div(7, 'Energia de Teste', 'Corretora B', 1480, 414), d5: div(3, 'Seguros Faz de Conta', 'Corretora A', 900, 252) }, f: { USD: { p: 1.1, d: u } }, p: { i1: { n: 'ETF Mundo Exemplo', q: 12500000, cor: 'Corretora A', cur: 'EUR', pm: 104.2, pd: u, inv: 118000, cod: 'MUNDO', set: 'ETF' }, i2: { n: 'Ação Exemplo', q: 8000000, cor: 'Corretora B', cur: 'USD', pm: 55.5, pd: u, inv: 43000, cod: 'EXMP', set: 'Tecnologia' },

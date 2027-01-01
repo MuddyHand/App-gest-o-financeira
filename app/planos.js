@@ -20,26 +20,28 @@
   const completos = (rm, agora) => Object.keys(rm).filter(m => m < agora).sort();
 
   /* Reparte o que falta de um objetivo anual pelos meses que restam, com mais peso nos meses em que costuma sobrar mais.
-     O que se espera que sobre: o mesmo mês do ano anterior ou, sem ele, a mediana dos últimos seis meses. fixos: {"03": cêntimos}. */
-  function distribuir({ alvo, ano, rm, agora, fixos = {} }) {
+     O que se espera que sobre: o mesmo mês do ano anterior ou, sem ele, a mediana dos últimos seis meses. fixos: {"03": cêntimos}.
+     Com pc (centésimos de %), o alvo é essa parte do rendimento de cada mês, somada, e o que falta reparte-se pelo rendimento. */
+  function distribuir({ alvo, ano, rm, agora, fixos = {}, pc = 0 }) {
     const ult = completos(rm, agora).slice(-6), base = mediana(ult.map(m => rm[m].rec - rm[m].des)), temHist = ult.length > 0;
     const meses = Array.from({ length: 12 }, (_, i) => {
       const mm = String(i + 1).padStart(2, '0'), m = `${ano}-${mm}`, antes = rm[`${ano - 1}-${mm}`], x = rm[m];
-      return { m, mm, passado: m < agora, real: x ? x.rec - x.des : null, esperado: antes ? antes.rec - antes.des : temHist ? base : null, fixo: fixos[mm] ?? null, plano: 0 };
+      return { m, mm, passado: m < agora, real: x ? x.rec - x.des : null, esperado: antes ? antes.rec - antes.des : temHist ? base : null, fixo: fixos[mm] ?? null, plano: 0, rend: rendimentoMes(rm, m, agora) };
     });
+    if (pc) alvo = soma(meses.map(x => Math.round(x.rend.v * pc / 10000)));
     const resto = meses.filter(x => !x.passado), livres = resto.filter(x => x.fixo === null);
     const poupado = soma(meses.filter(x => x.passado).map(x => x.real || 0)), falta = Math.max(0, alvo - poupado);
     const repartir = Math.max(0, falta - soma(resto.map(x => x.fixo ?? 0)));
     for (const x of resto) if (x.fixo !== null) x.plano = x.fixo;
     if (livres.length) {
-      const pesos = livres.map(x => Math.max(0, x.esperado || 0)), tot = soma(pesos);
+      const pesos = livres.map(x => pc ? x.rend.v : Math.max(0, x.esperado || 0)), tot = soma(pesos);
       // Euros inteiros; o que sobrar dos arredondamentos vai para os meses com mais folga
       livres.forEach((x, i) => x.plano = Math.floor(repartir * (tot ? pesos[i] / tot : 1 / livres.length) / 100) * 100);
       let sobra = repartir - soma(livres.map(x => x.plano)); const ordem = livres.map((x, i) => [pesos[i], x]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
       for (let i = 0; sobra >= 100; i = (i + 1) % ordem.length) { ordem[i].plano += 100; sobra -= 100; }
       ordem[0].plano += sobra;
     }
-    return { meses, poupado, falta, porRepartir: livres.length ? 0 : repartir, esperado: temHist ? soma(resto.map(x => Math.max(0, x.esperado || 0))) : null };
+    return { alvo, rend: soma(meses.map(x => x.rend.v)), meses, poupado, falta, porRepartir: livres.length ? 0 : repartir, esperado: temHist ? soma(resto.map(x => Math.max(0, x.esperado || 0))) : null };
   }
 
   /* Evolução de cada categoria ou grupo: média dos últimos meses contra a dos anteriores. de(cat) diz a que linha pertence. */
@@ -76,6 +78,14 @@
 
   // Rendimento de referência: média das entradas dos três últimos meses terminados, para o alerta não disparar antes de entrar o ordenado
   const rendimento = (rm, ym) => { const ms = completos(rm, ym).slice(-3); return ms.length ? media(ms.map(m => rm[m].rec)) : rm[ym]?.rec || 0; };
+  /* Rendimento de um mês. Enquanto não termina, vale a estimativa (o mesmo mês do ano anterior ou a média dos três últimos meses),
+     a não ser que já tenha entrado mais do que isso. Devolve {v, est}: est diz se é estimativa. */
+  function rendimentoMes(rm, ym, agora) {
+    const real = rm[ym]?.rec || 0; if (ym < agora) return { v: real, est: false };
+    const e = rm[`${+ym.slice(0, 4) - 1}${ym.slice(4)}`]?.rec || (completos(rm, agora).length ? rendimento(rm, agora) : 0); return e > real ? { v: e, est: true } : { v: real, est: false };
+  }
+  // Objetivo mensal em euros: {v} ou {pc}, em centésimos de %
+  function metaMes(o, rm, ym, agora) { const r = rendimentoMes(rm, ym, agora); return { v: o?.pc ? Math.round(r.v * o.pc / 10000) : o?.v || 0, rend: r.v, est: r.est }; }
   /* Alerta {alvo: 't' | 'c:id' | 'g:id', p: 'm'|'a', u: 'e' (euros) | 'r' (% do rendimento) | 'o' (% do orçamento anual), v}.
      v em cêntimos, ou em centésimas de ponto percentual. */
   function limiteAlerta(a, rm, ym, orcAnual) {
@@ -147,5 +157,5 @@
     return r;
   }
 
-  globalThis.Planos = { OBRIGATORIAS, GRUPOS, GRUPO_DE, porMes, completos, distribuir, tendencias, estrategias, rendimento, limiteAlerta, avaliar, saldos, moeda, lerQuantidade, lerPreco, valor, dividendo, dividendos, mapa };
+  globalThis.Planos = { OBRIGATORIAS, GRUPOS, GRUPO_DE, porMes, completos, distribuir, rendimentoMes, metaMes, tendencias, estrategias, rendimento, limiteAlerta, avaliar, saldos, moeda, lerQuantidade, lerPreco, valor, dividendo, dividendos, mapa };
 })();

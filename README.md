@@ -24,7 +24,7 @@ Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de 
 
 ## Planear
 
-- **Objetivos:** poupança mensal e anual. Na anual, a app reparte o que falta pelos meses, com mais peso nos meses em que costuma sobrar mais, e deixa fixar valores. Alertas por categoria, grupo ou total, por mês ou ano, em euros, em percentagem do rendimento ou do orçamento anual.
+- **Objetivos:** poupança mensal e anual, em euros ou em percentagem do rendimento do mês. Na anual, a app reparte o que falta pelos meses, com mais peso nos meses em que costuma sobrar mais, e deixa fixar valores. Alertas por categoria, grupo ou total, por mês ou ano, em euros, em percentagem do rendimento ou do orçamento anual.
 - **Tendências:** evolução por categoria ou grupo e sugestões de poupança. As despesas marcadas como obrigatórias ficam de fora das sugestões.
 - **Saldo por banco:** o do último extrato, mais os movimentos que entraram depois. Pode ser acertado à mão.
 - **Investimentos:** quantidades, preços e câmbios escritos à mão, por corretora, com mapa de calor e dividendos (bruto, imposto retido e câmbio do dia). Os dividendos não somam às receitas. A app não consulta cotações.
