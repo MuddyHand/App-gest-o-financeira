@@ -363,7 +363,7 @@ main.addEventListener('click', async e => {
   else if (d.exportar) exportar(d.exportar);
 });
 // A procura do topo mostra logo os movimentos encontrados, em todas as datas
-$('procura').oninput = e => { filtro.q = e.target.value; mostrar = 200; if (ecra() !== 'movimentos') { if (filtro.q.trim()) location.hash = 'movimentos'; } else $('lista').innerHTML = lista(); };
+$('procura').oninput = e => { filtro.q = e.target.value; mostrar = 200; if (ecra() !== 'movimentos') { if (filtro.q.trim()) location.hash = 'movimentos'; } else if ($('lista')) $('lista').innerHTML = lista(); }; // sem lista, o ecrã ainda está a mudar e desenha-se já com a procura
 main.addEventListener('input', e => { if (e.target.id === 'qd') { filtro.d = e.target.value; $('listadic').innerHTML = listaDic(); } });
 main.addEventListener('change', e => {
   if (/^f[a-z]+$/.test(e.target.id)) return mudarFiltro(e.target.id, e.target.value);

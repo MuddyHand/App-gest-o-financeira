@@ -106,6 +106,8 @@ async function abrir(mais = {}) {
   assert.match((await p.textContent('.limites')).replace(/\s/g, ' '), /1 500,00 €Limite mensal507,95 €Acima do limite/);
   await p.screenshot({ path: path.join(pasta, '7-orcamento.png') });
   await p.click('[data-diacal="2026-12-05"]'); await p.waitForSelector('#lista .mov'); assert.equal(await p.locator('#lista .mov').count(), 2);
+  // Escrever duas letras seguidas antes de o ecrã mudar não pode dar erro
+  await p.click('a[href="#resumo"]'); await p.evaluate(() => { const q = document.querySelector('#procura'); for (const t of ['n', 'ne']) { q.value = t; q.dispatchEvent(new Event('input')); } });
   await p.fill('#procura', 'netflix'); await p.waitForFunction(() => document.querySelectorAll('#lista .mov').length === 1);
   await p.click('a[href="#resumo"]'); await p.selectOption('#fp', 'mes'); await p.hover('#svg'); assert.match(await p.textContent('#dica'), /2026/);
   await p.click('a[href="#categorias"]'); await p.locator('[data-retirar]').last().click(); await aviso('retirado, com 8');
