@@ -41,9 +41,9 @@ function cgd({ movs = MOV_CGD, inicial = 120000, desc = false } = {}) {
     { y: 95, cols: [[40, 'Data Mov.'], [100, 'Data Valor'], [160, 'Descrição'], [410, 'Valor'], [470, 'Saldo Contabilístico']] },
     ...linhasDe(110, l), { y: 800, cols: [[40, 'Página 1 de 1 - emitido em 2027-01-01']] }]]);
 }
-function montepio() {
+function montepio({ movs = [['2026-12-01', 'IMPOSTO DO SELO', -20], ['2026-12-11', 'TRANSFERENCIA DE CONTA CGD', 30000], ['2026-12-12', 'DEB. DIRETO SEGURO AUTOMOVEL', -4210], ['2026-12-31', 'JUROS CREDORES', 105]] } = {}) {
   let s = 50000;
-  const l = [['2026-12-01', 'IMPOSTO DO SELO', -20], ['2026-12-11', 'TRANSFERENCIA DE CONTA CGD', 30000], ['2026-12-12', 'DEB. DIRETO SEGURO AUTOMOVEL', -4210], ['2026-12-31', 'JUROS CREDORES', 105]]
+  const l = movs
     .map(([d, n, v]) => { s += v; return [[40, d], [100, d], [160, n], [430, pt(v), 1], [540, pt(s), 1]]; });
   return pdf([[{ y: 40, cols: [[40, 'Banco Montepio']] }, { y: 60, cols: [[40, 'Consulta de Movimentos']] },
     { y: 95, cols: [[40, 'Data Mov.'], [100, 'Data Valor'], [160, 'Descrição'], [390, 'Importância'], [500, 'Saldo Cont.']] }, ...linhasDe(110, l)]]);

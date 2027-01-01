@@ -12,11 +12,11 @@ async function abrir(mais = {}) {
   const app = await _electron.launch({ executablePath: exe || require('electron'), args: [...(exe ? [] : [path.join(__dirname, '..')]), ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], env: { ...process.env, GESTAO_PASTA: pasta, ...mais }, timeout: 60000 });
   const p = await app.firstWindow(); p.setDefaultTimeout(process.env.CI ? 20000 : 6000);
   p.on('pageerror', e => { console.error(e); process.exitCode = 1; });
-  return { app, p, aviso: async re => { await p.waitForFunction(r => { const a = document.querySelector('#aviso'); return !a.hidden && new RegExp(r).test(a.textContent); }, re); return p.textContent('#aviso span'); } };
+  return { app, p, aviso: async re => { await p.waitForFunction(r => { const a = document.querySelector('#aviso'); return !a.hidden && new RegExp(r).test(a.textContent); }, re).catch(async e => { throw Error(`${re}: ${await p.textContent("#aviso")} ${await p.evaluate(() => [...document.querySelectorAll("dialog[open]")].map(d => d.innerText).join("|"))}`); }); return p.textContent('#aviso span'); } };
 }
 (async () => {
   const tres = [pdf('cgd.pdf', F.cgd()), pdf('montepio.pdf', F.montepio()), pdf('bcp.pdf', F.bcp())];
-  let { app, p, aviso } = await abrir();
+  let { app, p, aviso } = await abrir(); const txt = async s => (await p.textContent(s)).replace(/\s+/g, ' ');
   // Primeira vez: palavra-passe e código de recuperação
   await p.waitForSelector('#e-s1'); assert.equal(await p.isVisible('header'), false); await p.screenshot({ path: path.join(pasta, '8-criar.png') });
   await p.fill('#e-s1', SENHA); await p.fill('#e-s2', 'x'); await p.click('#entrada .forte'); await p.waitForSelector('text=não são iguais');
@@ -48,7 +48,11 @@ async function abrir(mais = {}) {
   await p.click('#anular'); await aviso('Anulado'); assert.equal(await p.locator('[data-escolher]').count(), n);
 
   await p.selectOption('#fc', ''); await p.click('[data-novo]'); await p.fill('#f-v', '12,50'); await p.fill('#f-n', 'Café <b>x</b>'); await p.fill('#f-data', '2026-12-30');
-  await p.click('#fmov .forte'); await aviso('adicionado');
+  // A conta é pedida, e pode ser uma nova
+  await p.click('#fmov .forte'); await p.waitForSelector('text=Escolhe a conta.'); assert.match(await txt('#f-conta'), /de onde sai/); await p.click('label:has(#f-r)'); assert.equal(await p.isVisible('#g-ct'), true); assert.equal(await p.isVisible('#f-ct'), false); await p.click('label:has(#f-d)');
+  await p.selectOption('#f-ct', 'Dinheiro'); await p.screenshot({ path: path.join(pasta, '18-conta.png') }); await p.selectOption('#f-ct', '+'); await p.fill('#f-cn', 'Carteira <b>x</b>');
+  await p.click('#fmov .forte'); await aviso('adicionado'); await p.locator('[data-mov]', { hasText: 'Carteira <b>x</b>' }).click(); assert.equal(await p.inputValue('#f-ct'), 'Carteira <b>x</b>'); await p.selectOption('#f-ct', 'Dinheiro'); await p.click('#fmov .forte'); await p.waitForSelector('#dmov:not([open])', { state: 'attached' });
+  assert.equal(await p.locator('[data-mov]', { hasText: 'Dinheiro' }).count(), 1);
   await p.screenshot({ path: path.join(pasta, '2-movimentos.png') });
 
   await p.setInputFiles('#ficheiros', [pdf('errado.pdf', F.bcp({ errado: true }))]); await p.waitForSelector('#drev[open]');
@@ -115,7 +119,7 @@ async function abrir(mais = {}) {
   await p.click('a[href="#resumo"]'); await p.waitForSelector('aside .mau');
 
   // Objetivos, alertas, tendências, saldo por banco e investimentos
-  const txt = async s => (await p.textContent(s)).replace(/\s+/g, ' '), ir = h => p.click(`nav a[href="#${h}"]`), guardar = () => p.click('#dmais .forte');
+  const ir = h => p.click(`nav a[href="#${h}"]`), guardar = () => p.click('#dmais .forte');
   await ir('objetivos'); await p.click('[data-objano]'); await p.fill('#k-v', '1200'); await guardar(); await aviso('Objetivo guardado'); assert.equal(await p.locator('[data-fixo]').count(), 12 - new Date().getMonth());
   const ult = p.locator('[data-fixo="12"]'), sug = await ult.getAttribute('placeholder'); await ult.fill('1'); await ult.press('Tab'); await aviso('Valor fixado'); assert.equal(await ult.inputValue(), '1,00'); await p.click('#anular'); await aviso('Anulado'); assert.equal(await ult.inputValue(), ''); assert.equal(await ult.getAttribute('placeholder'), sug);
   // Em percentagem do rendimento, e de volta a euros
@@ -128,6 +132,26 @@ async function abrir(mais = {}) {
   await ir('tendencias'); await p.waitForSelector('#tlista, .nota'); await p.screenshot({ path: path.join(pasta, '13-tendencias.png'), fullPage: true });
   await ir('investimentos'); for (const cor of ['Corretora A', 'Corretora B']) { await p.click('[data-novoinv]'); await p.fill('#k-n', 'Título exemplo'); await p.fill('#k-qt', '2,5'); await p.fill('#k-c', cor); await p.fill('#k-pm', '100'); await p.fill('#k-pc', '80'); await p.fill('#k-m', 'usd'); if (cor.endsWith('A')) await p.fill('#k-f', '1,25'); await guardar(); await aviso('Título guardado'); await p.click('#fecharaviso'); }
   assert.match(await txt('#invtot'), /400,00 €/); await p.locator('[data-precos]').first().click(); assert.equal(await p.locator('[id^=k-t]').count(), 1); await p.fill('#k-t0', '200'); await guardar(); await aviso('Preços atualizados'); assert.match(await txt('#invtot'), /800,00 €/); assert.equal(await p.locator('#mapa button').count(), 1); assert.match(await txt('#mapa'), /\+150,00 %/); await p.screenshot({ path: path.join(pasta, '14-investimentos.png'), fullPage: true });
+
+  // Entre contas: dois movimentos ligados, fora dos totais, com os dois saldos a mexer
+  const linhasT = () => p.locator('#lista .mov').evaluateAll(v => v.map(x => x.textContent.replace(/\s+/g, ' ').trim())), gravarMov = () => p.click('#fmov .forte');
+  await ir('movimentos'); await p.click('[data-limpar]'); await p.selectOption('#fm', '09'); await p.click('[data-novo]'); await p.click('label:has(#f-e)'); await p.fill('#f-v', '50'); await p.fill('#f-data', '2026-09-15');
+  await p.selectOption('#f-ct', 'CGD'); await gravarMov(); await p.waitForSelector('text=Escolhe as duas contas'); await p.selectOption('#g-ct', 'CGD'); await gravarMov(); await p.waitForSelector('text=contas diferentes'); await p.selectOption('#g-ct', 'Dinheiro');
+  await p.screenshot({ path: path.join(pasta, '19-entre-contas.png') }); await gravarMov(); await aviso('nas duas contas');
+  let l = await linhasT(); assert.equal(l.length, 2, l.join('|') + await p.evaluate(() => [...document.querySelectorAll('.filtrar select, #procura')].map(x => x.id + '=' + x.value).join())); assert.ok(l.some(x => /−50,00 €.*Saiu de CGD para Dinheiro/.test(x)) && l.some(x => /\+50,00 €.*Entrou em Dinheiro, vindo de CGD/.test(x)), l.join('|'));
+  assert.match(await txt('#lista .nota'), /receitas 0,00 €, despesas 0,00 €, entre contas próprias 50,00 €/);
+  // Mudar um lado muda o outro; apagar um apaga os dois
+  await p.locator('[data-mov]', { hasText: 'Entrou em' }).click(); await p.fill('#f-v', '60'); await gravarMov(); await aviso('guardada nas duas'); assert.equal((await linhasT()).filter(x => /60,00 €/.test(x)).length, 2);
+  await p.locator('[data-mov]', { hasText: 'Saiu de' }).click(); await p.click('#f-apagar'); await aviso('nos dois lados'); assert.equal((await linhasT()).length, 0);
+  // Do extrato: pergunta a outra conta, e o extrato do outro banco liga-se ao lado que a app criou
+  await p.setInputFiles('#ficheiros', [pdf('t1.pdf', F.cgd({ movs: [['2026-09-10', 'TRF PARA OUTRA CONTA', -20000]] }))]); await p.waitForSelector('#dperg[open]'); await p.selectOption('#p-c', 'proprias'); await p.selectOption('#q-ct', 'Banco Montepio'); await p.screenshot({ path: path.join(pasta, '20-pergunta-conta.png') }); await p.click('#fperg .forte'); await aviso('1 resposta');
+  l = await linhasT(); assert.equal(l.length, 2); assert.ok(l.some(x => /Entrou em Banco Montepio, vindo de CGD/.test(x)), l.join('|'));
+  await p.setInputFiles('#ficheiros', [pdf('t2.pdf', F.montepio({ movs: [['2026-09-01', 'IMPOSTO DO SELO', -20], ['2026-09-11', 'TRANSFERENCIA DE CONTA', 20000]] }))]); await aviso('1 foi associado'); assert.equal((await linhasT()).length, 3); await p.screenshot({ path: path.join(pasta, '21-lista-contas.png') });
+  await p.selectOption('#fb', 'Banco Montepio'); assert.equal((await linhasT()).length, 2); await p.click('[data-limpar]');
+  // Escrita à mão depois dos extratos: reconhece os movimentos que já lá estão
+  await p.locator('[data-mov]', { hasText: 'Saiu de' }).click(); await p.click('label:has(#f-d)'); await p.selectOption('#f-c', 'outd'); await gravarMov(); await aviso('^Guardado');
+  await p.locator('[data-mov]', { hasText: 'Por categorizar' }).click(); await p.click('label:has(#f-e)'); await p.selectOption('#f-ct', 'CGD'); await p.waitForSelector('#f-cand:not([hidden])'); await gravarMov(); await aviso('guardada nas duas'); l = await linhasT(); assert.ok(l.filter(x => /CGD/.test(x) && /Montepio/.test(x)).length === 2 && l.length === 3, l.join('|'));
+  await p.click('#fecharaviso'); await ir('resumo'); assert.match(await txt('.numeros'), /Entre contas próprias200,00 €/);
 
   // Dividendos: líquido em euros, sem repetir, com ganho com e sem dividendos
   const recAntes = await (async () => { await ir('resumo'); return txt('.heroi .numeros'); })(); await ir('investimentos'); await p.click('[data-novodiv]'); assert.equal(await p.inputValue('#k-m'), 'USD'); await p.fill('#k-b', '12,50'); await p.fill('#k-i', '2,50'); assert.match(await txt('#k-ex'), /8,00 €/); await guardar(); await aviso('Dividendo registado');
@@ -143,8 +167,8 @@ async function abrir(mais = {}) {
   // Apagar em bloco: só o que passa nos filtros, com confirmação, e dá para anular
   const todos = await quantos(''); await p.selectOption('#ft', 'd'); const comp = await p.locator('#lista .mov').count(); assert.ok(comp > 1 && comp < todos, `${comp} de ${todos}`);
   await p.click('[data-selecionar]'); assert.equal(await p.isDisabled('[data-apagarsel]'), true); await p.click('[data-seltodos]'); assert.match(await txt('#barrasel'), new RegExp(`^${comp} movimentos escolhidos`)); await p.screenshot({ path: path.join(pasta, '15-selecao.png') });
-  await p.click('[data-apagarsel]'); assert.match(await txt('#dmais-t'), new RegExp(`Apagar ${comp} movimentos`)); await p.click('#dmais [data-x=fechar]'); assert.equal(await p.locator('#lista .mov').count(), comp);
-  await p.click('[data-apagarsel]'); await guardar(); await aviso('apagados'); assert.equal(await p.locator('#lista .mov').count(), 0); await p.selectOption('#ft', ''); assert.equal(await quantos(''), todos - comp); await p.click('#anular'); await aviso('Anulado'); assert.equal(await quantos(''), todos);
+  await p.click('[data-apagarsel]'); assert.match(await txt('#dmais-t'), new RegExp(`Apagar ${comp + 1} movimentos`)); assert.match(await txt('#dmais'), /Inclui o outro lado/); await p.click('#dmais [data-x=fechar]'); assert.equal(await p.locator('#lista .mov').count(), comp);
+  await p.click('[data-apagarsel]'); await guardar(); await aviso('apagados'); assert.equal(await p.locator('#lista .mov').count(), 0); await p.selectOption('#ft', ''); assert.equal(await quantos(''), todos - comp - 1); await p.click('#anular'); await aviso('Anulado'); assert.equal(await quantos(''), todos);
   // Mudar de filtro larga os escolhidos que deixam de se ver
   await p.click('[data-selecionar]'); await p.click('[data-seltodos]'); await p.selectOption('#ft', 'd'); assert.match(await txt('#barrasel'), new RegExp(`^${comp} `)); await p.locator('[data-sel]').first().click(); assert.match(await txt('#barrasel'), new RegExp(`^${comp - 1} `)); await p.click('[data-selecionar]'); await p.selectOption('#ft', '');
 

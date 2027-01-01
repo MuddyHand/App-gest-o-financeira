@@ -100,13 +100,16 @@
     return { ...a, gasto, limite, parte, estado: limite === null ? 'sem' : parte > 1 ? 'passou' : parte >= 0.8 ? 'perto' : 'ok' };
   }
 
+  // Um movimento escrito à mão conta para a conta que o utilizador indicou (ct) até um extrato o confirmar (b).
   // Saldo por banco: o do extrato (ou o acertado à mão) mais recente, mais os movimentos desse banco que entraram depois
   function saldos(imports, mao, movs) {
     const r = {};
     for (const i of imports) if (i.s != null && i.sd && (!r[i.b] || i.sd > r[i.b].d)) r[i.b] = { b: i.b, v: i.s, d: i.sd, de: 'extrato' };
     for (const m of mao) if (!r[m.b] || m.d >= r[m.b].d) r[m.b] = { b: m.b, v: m.v, d: m.d, de: 'mao' };
     for (const i of imports) r[i.b] ??= { b: i.b, v: null, d: '', de: '' };
-    for (const x of Object.values(r)) { x.depois = 0; if (x.v !== null) for (const m of movs) if (m.b === x.b && (m.od || m.d) > x.d) { x.v += m.t === 'r' ? m.v : -m.v; x.depois++; if (m.od > (x.ate || '')) x.ate = m.od; } }
+    for (const i of imports) r[i.b].ext = true;
+    for (const m of movs) if (!m.b && m.ct) r[m.ct] ??= { b: m.ct, v: null, d: '', de: '' };
+    for (const x of Object.values(r)) { x.depois = 0; if (x.v !== null) for (const m of movs) { const d = m.b && m.od || m.d; if ((m.b || m.ct) === x.b && d > x.d) { x.v += m.t === 'r' ? m.v : -m.v; x.depois++; if (d > (x.ate || '')) x.ate = d; } } }
     return Object.values(r).sort((a, b) => a.b.localeCompare(b.b, 'pt'));
   }
 

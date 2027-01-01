@@ -54,7 +54,9 @@ test('categorias: biblioteca primeiro, regras depois', () => {
 });
 test('transferência entre dois bancos sai dos totais', () => {
   const b = { a: 1, v: 30000 }, ms = [{ ...b, id: '1', t: 'd', b: 'CGD', d: '2026-12-10', o: 'TRF PARA' }, { ...b, id: '2', t: 'r', b: 'Banco Montepio', d: '2026-12-11', o: 'TRANSFERENCIA DE' }];
-  eq(L.acharProprias(ms), ['1', '2']);
+  eq(L.acharPares(ms), [['1', '2']]); eq(L.acharPares([...ms, { ...ms[1], id: '3' }]), []); eq(L.acharPares([ms[0], { ...ms[1], par: '9' }]), []);
+  const lig = [{ ...ms[0], c: L.PROPRIAS, par: '2' }, { ...ms[1], c: L.PROPRIAS, par: '1' }]; eq([L.entreContas(lig), L.entreContas([lig[1]]), L.entreContas(ms)], [30000, 30000, 0]);
+  eq([L.candidatos(ms, { t: 'r', v: 30000, d: '2026-12-09', conta: 'Banco Montepio' }).length, L.candidatos(ms, { t: 'r', v: 30000, d: '2026-12-09', conta: 'CGD' }).length], [1, 0]);
   eq(L.totais(ms.map(m => ({ ...m, c: L.PROPRIAS }))), { rec: 0, des: 0, cats: {}, catsR: {} });
 });
 
@@ -214,4 +216,12 @@ test('objetivos em percentagem: rendimento real nos meses terminados, estimativa
   let d = P.distribuir({ pc: 1000, ano: 2026, rm, agora: '2026-12' }); eq([d.alvo, d.poupado, d.falta], [60000, 120000, 0]);
   rm['2026-10'].des = 100000; d = P.distribuir({ pc: 1000, ano: 2026, rm, agora: '2026-12' }); eq([d.alvo, d.poupado, d.falta, d.meses[11].plano], [60000, 20000, 40000, 40000]);
   d = P.distribuir({ pc: 1000, ano: 2027, rm, agora: '2027-01' }); eq([d.meses[9].plano, d.meses[11].plano, d.meses.reduce((a, m) => a + m.plano, 0) === d.alvo], [10000, 30000, true]); eq(P.distribuir({ pc: 1000, ano: 2027, rm: {}, agora: '2027-01' }).alvo, 0);
+});
+test('conta dos movimentos à mão: saldo, extrato da mesma conta sem duplicar, outra conta não se liga', () => {
+  const l = [{ d: '2026-12-05', v: 500, t: 'd', n: 'CAFE' }], m = (id, ct, d = '2026-12-04') => ({ id, d, od: d, v: 500, t: 'd', n: 'café', o: '', b: '', ct }), lig = (ex, b = 'CGD') => L.cruzar(l, ex, b).ligadas.map(x => x.mov.id);
+  eq([lig([m('1', 'Dinheiro')]), lig([m('1', 'CGD')]), lig([m('1', '')]), lig([m('1', ''), m('2', 'CGD')]), lig([m('1', 'Outra')]), lig([m('1', 'Outra')], 'Outro banco'), lig([m('1', 'Dinheiro')], 'Outro banco')], [[], ['1'], ['1'], ['2'], [], ['1'], []]);
+  eq(lig([m('1', '', '2026-12-02')]), ['1']);
+  const im = [{ b: 'CGD', s: 1000, sd: '2026-12-04' }], ms = [m('1', 'CGD'), m('2', 'CGD', '2026-12-06'), m('3', 'Dinheiro', '2026-12-06'), { ...m('4', 'CGD', '2026-12-06'), od: '2026-12-01' }];
+  eq(P.saldos(im, [], ms).map(x => [x.b, x.v, x.depois]), [['CGD', 0, 2], ['Dinheiro', null, 0]]); eq(P.saldos(im, [{ b: 'Dinheiro', v: 2000, d: '2026-12-05' }], ms)[1].v, 1500);
+  eq(L.paraCsv([m('1', 'Dinheiro')], x => x || '').split(';').at(-1), 'Dinheiro');
 });

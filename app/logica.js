@@ -80,11 +80,14 @@
     };
   }
 
+  // Contas sempre disponíveis nos movimentos escritos à mão
+  const CONTAS = ['CGD', 'Banco Montepio', 'Millennium bcp', 'Dinheiro'], conta = m => m.b || m.ct || '';
   /* Cruza as linhas de um extrato com o que já existe.
      Um extrato lista o dia completo, por isso basta contar: se já há N movimentos do mesmo banco,
-     dia e valor, só entram os que passarem de N. Os escritos à mão (sem banco) ligam-se até 3 dias. */
+     dia e valor, só entram os que passarem de N. Os escritos à mão (sem b) ligam-se até 3 dias, se não
+     forem de outra conta (ct). Entre iguais, ganha o que diz esta conta. */
   function cruzar(linhas, existentes, banco) {
-    const porChave = new Map(), manuais = existentes.filter(m => !m.b);
+    const porChave = new Map(), manuais = existentes.filter(m => !m.b && (!m.ct || m.ct === banco || (banco === 'Outro banco' && !CONTAS.includes(m.ct))));
     for (const m of existentes) if (m.b === banco) {
       const k = m.od + m.t + m.v; porChave.set(k, [...(porChave.get(k) || []), m]);
     }
@@ -99,7 +102,7 @@
       if (l2?.length) { l2.shift(); repetidas.push(l); continue; }
       let melhor = -1, dist = 4;
       manuais.forEach((m, i) => {
-        const x = Math.abs(diaNum(m.d) - diaNum(l.d));
+        const x = Math.abs(diaNum(m.d) - diaNum(l.d)) + (m.ct ? 0 : 0.5);
         if (m.t === l.t && m.v === l.v && x < dist) { melhor = i; dist = x; }
       });
       if (melhor >= 0) ligadas.push({ linha: l, mov: manuais.splice(melhor, 1)[0] });
@@ -108,16 +111,20 @@
     return { novas, repetidas, ligadas };
   }
 
-  // Transferência que sai de um banco e entra noutro não é despesa nem receita
-  function acharProprias(movs) {
-    const trf = movs.filter(m => m.a === 1 && m.b && /\bTRF|TRANSF/.test(norm(m.o)));
-    const ent = trf.filter(m => m.t === 'r'), ids = [];
-    for (const s of trf.filter(m => m.t === 'd')) {
-      const i = ent.findIndex(e => e.v === s.v && e.b !== s.b && Math.abs(diaNum(e.d) - diaNum(s.d)) <= 3);
-      if (i >= 0) ids.push(s.id, ent.splice(i, 1)[0].id);
-    }
-    return ids;
+  /* Uma transferência entre contas próprias são dois movimentos, a saída e a entrada, ligados por par (o id do outro).
+     Ligam-se sozinhas as que vêm dos extratos de dois bancos, com o mesmo valor e até 3 dias de diferença, quando só há uma
+     possibilidade. Havendo mais, ninguém adivinha: o utilizador escolhe. Devolve [[id da saída, id da entrada]]. */
+  const perto = (a, b) => Math.abs(diaNum(a.d) - diaNum(b.d)) <= 3;
+  function acharPares(movs) {
+    const trf = movs.filter(m => m.b && !m.par && (m.c === PROPRIAS || (m.a === 1 && /\bTRF|TRANSF/.test(norm(m.o)))));
+    const sai = trf.filter(m => m.t === 'd'), ent = trf.filter(m => m.t === 'r'), serve = (s, e) => s.v === e.v && s.b !== e.b && perto(s, e), r = [];
+    for (const s of sai) { const c = ent.filter(e => serve(s, e)); if (c.length === 1 && sai.filter(x => serve(x, c[0])).length === 1) r.push([s.id, c[0].id]); }
+    return r;
   }
+  // Movimentos de extratos que podem ser o lado t (saída ou entrada) de uma transferência: {t, v, d, conta}
+  const candidatos = (movs, x, fora) => movs.filter(m => m.b && m.b === x.conta && !m.par && m.id !== fora && m.t === x.t && m.v === x.v && valida(x.d) && perto(m, x));
+  // Total entre contas próprias: cada transferência conta uma vez, mesmo com os dois lados à vista
+  function entreContas(movs) { const ids = new Set(movs.filter(m => m.t === 'd').map(m => m.id)); return movs.reduce((a, m) => a + (m.c === PROPRIAS && !(m.t === 'r' && ids.has(m.par)) ? m.v : 0), 0); }
 
   // incluirProprias: só quando o utilizador filtra mesmo por essa categoria
   function totais(movs, incluirProprias) {
@@ -143,9 +150,9 @@
   }
 
   const csvCampo = s => { s = String(s ?? ''); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const paraCsv = (movs, nomeCat) => '\ufeff' + ['Data;Tipo;Valor;Categoria;Descrição;Banco',
+  const paraCsv = (movs, nomeCat) => '\ufeff' + ['Data;Tipo;Valor;Categoria;Descrição;Conta',
     ...movs.map(m => [m.d, m.t === 'r' ? 'Receita' : 'Despesa', (m.t === 'd' ? '-' : '') + (m.v / 100).toFixed(2).replace('.', ','),
-      ...[nomeCat(m.c), m.n, m.b].map(csvCampo)].join(';'))].join('\r\n');
+      ...[nomeCat(m.c), m.n, conta(m)].map(csvCampo)].join(';'))].join('\r\n');
 
-  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, norm, chave, lerValor, transferencia, iso, diaNum, valida, somaMes, criarAdivinho, cruzar, acharProprias, totais, intervalos, acumulado, paraCsv };
+  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, norm, chave, lerValor, transferencia, iso, diaNum, valida, somaMes, CONTAS, conta, criarAdivinho, cruzar, acharPares, candidatos, entreContas, totais, intervalos, acumulado, paraCsv };
 })();
