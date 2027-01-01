@@ -246,3 +246,11 @@ test('Excel: saldo que não bate, sem tabela, valores por ler, banco no ficheiro
   for (const b of [new Uint8Array([0x50, 0x4b, 3, 4, 0]), new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, ...Array(600).fill(0)])]) await as.rejects(H.ler(b));
   eq(L.mesmaConta('ActivoBank', ['CGD', 'Activo Bank']), 'Activo Bank'); eq(L.mesmaConta('ActivoBank', ['CGD']), 'ActivoBank');
 });
+test('pagamento do cartão: sentido dos sinais, pagamento anterior, repetidos, totais, saldos e extratos', () => {
+  const l = (d, t, v, n) => ({ d, t, v, n }), ls = [l('2026-07-03', 'd', 2000, 'UBER EATS'), l('2026-07-28', 'r', 9900, 'PAGAMENTO EXTRATO ANTERIOR'), l('2026-08-05', 'd', 1550, 'LOJA'), l('2026-08-12', 'r', 500, 'REEMBOLSO LOJA')], fica = x => x.map(y => y.fica), troca = ls.map(x => ({ ...x, t: x.t === 'd' ? 'r' : 'd' }));
+  for (const x of [ls, troca]) { const y = L.prepararCartao(x, 3050); eq([fica(y), L.somaCartao(y), y[0].t], [[true, false, true, true], 3050, 'd']); }
+  const ja = [{ od: '2026-07-03', t: 'd', v: 2000, o: 'UBER EATS', pm: 'p0' }], y = L.prepararCartao([...ls, ls[0]], 3050, ja); eq([y[0].rep, y[4].rep, L.somaCartao(y)], [true, false, 3050]);
+  const pai = mv('2026-08-31', 'd', 3050, L.CARTAO, { b: 'CGD', od: '2026-08-31', id: 'p' }), filho = mv('2026-08-05', 'd', 3050, 'rest', { b: '', ct: 'Cartão Visa', pm: 'p', o: 'LOJA', id: 'f' });
+  eq(L.totais([pai, filho]).des, 3050); eq(P.porMes([pai, filho])['2026-08'].des, 3050); eq(P.saldos([{ b: 'CGD', s: 10000, sd: '2026-08-01' }], [], [pai, filho]).map(x => [x.b, x.v]), [['CGD', 6950]]);
+  eq(L.cruzar([l('2026-08-05', 'd', 3050, 'X')], [filho], 'CGD').novas.length, 1);
+});

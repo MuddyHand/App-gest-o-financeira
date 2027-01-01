@@ -11,8 +11,8 @@ globalThis.criarMais = c => {
   const orcAnual = () => c.docs.cats?.c?._total?.oa || 0;
 
   /* Um só diálogo para todos os formulários deste ficheiro. guardar() devolve o texto de um erro, ou nada se ficou guardado. */
-  function formulario({ titulo, campos, botao = 'Guardar', apagar, guardar }) {
-    const d = $('dmais'); d.innerHTML = `<form method="dialog" novalidate><h2 id="dmais-t">${esc(titulo)}</h2>${campos}<p class="erro" role="alert"></p><div class="botoes">${apagar ? `<button type="button" class="perigo" data-x="apagar">${esc(apagar.nome)}</button>` : ''}<span></span><button type="button" class="leve" data-x="fechar">Cancelar</button><button class="forte">${botao}</button></div></form>`;
+  function formulario({ titulo, campos, botao = 'Guardar', apagar, guardar, largo }) {
+    const d = $('dmais'); d.classList.toggle('largo', !!largo); d.innerHTML = `<form method="dialog" novalidate><h2 id="dmais-t">${esc(titulo)}</h2>${campos}<p class="erro" role="alert"></p><div class="botoes">${apagar ? `<button type="button" class="perigo" data-x="apagar">${esc(apagar.nome)}</button>` : ''}<span></span><button type="button" class="leve" data-x="fechar">Cancelar</button><button class="forte">${botao}</button></div></form>`;
     const f = d.firstChild, erro = t => f.querySelector('.erro:last-of-type').textContent = t; let ocupado = false;
     const correr = async g => { if (ocupado) return; ocupado = true; erro(''); try { const e = await g(); if (e) erro(e); else d.close(); } finally { ocupado = false; } };
     f.onsubmit = e => { e.preventDefault(); correr(guardar); }; f.onclick = e => { const x = e.target.dataset.x; if (x === 'fechar') d.close(); else if (x === 'apagar') correr(apagar.fazer); };

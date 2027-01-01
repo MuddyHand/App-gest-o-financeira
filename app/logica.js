@@ -9,8 +9,10 @@
     ['sal', 'r', 'Salário'], ['reemb', 'r', 'Reembolsos'], ['juros', 'r', 'Juros e rendimentos'], ['outr', 'r', 'Outras receitas'],
   ].map(([id, t, nome]) => ({ id, t, nome }));
   // Categorias que servem para os dois lados
-  const SEM = 'x', PROPRIAS = 'proprias';
-  const ESPECIAIS = [{ id: SEM, t: '', nome: 'Por categorizar' }, { id: PROPRIAS, t: '', nome: 'Entre contas próprias' }];
+  const SEM = 'x', PROPRIAS = 'proprias', CARTAO = 'cartao';
+  // Não são despesa nem receita: transferências entre contas próprias e pagamentos do cartão já desmembrados nas compras
+  const neutra = c => c === PROPRIAS || c === CARTAO;
+  const ESPECIAIS = [{ id: SEM, t: '', nome: 'Por categorizar' }, { id: PROPRIAS, t: '', nome: 'Entre contas próprias' }, { id: CARTAO, t: '', nome: 'Pagamento do cartão' }];
 
   // Ordem importa: a primeira regra que acerta ganha
   const REGRAS_D = [
@@ -90,7 +92,7 @@
      dia e valor, só entram os que passarem de N. Os escritos à mão (sem b) ligam-se até 3 dias, se não
      forem de outra conta (ct). Entre iguais, ganha o que diz esta conta. */
   function cruzar(linhas, existentes, banco) {
-    const porChave = new Map(), manuais = existentes.filter(m => !m.b && (!m.ct || m.ct === banco || (banco === 'Outro banco' && !CONTAS.includes(m.ct))));
+    const porChave = new Map(), manuais = existentes.filter(m => !m.b && !m.pm && (!m.ct || m.ct === banco || (banco === 'Outro banco' && !CONTAS.includes(m.ct))));
     for (const m of existentes) if (m.b === banco) {
       const k = m.od + m.t + m.v; porChave.set(k, [...(porChave.get(k) || []), m]);
     }
@@ -129,11 +131,26 @@
   // Total entre contas próprias: cada transferência conta uma vez, mesmo com os dois lados à vista
   function entreContas(movs) { const ids = new Set(movs.filter(m => m.t === 'd').map(m => m.id)); return movs.reduce((a, m) => a + (m.c === PROPRIAS && !(m.t === 'r' && ids.has(m.par)) ? m.v : 0), 0); }
 
+  /* Extrato do cartão face ao pagamento que saiu da conta. Conforme o banco, as compras vêm com ou sem sinal: fica o sentido em
+     que o total bate certo ou, sem isso, o que tem mais compras. O pagamento do mês anterior não é compra, e um movimento que já
+     está noutro pagamento (ja) não entra duas vezes: ficam por incluir. Devolve as linhas com fica: true ou false. */
+  const PAGAMENTO = /\bPAG(AMENTO|TO)?S?\b.*(CARTAO|CONTA|EXTRATO|ANTERIOR|RECEBID|DEBITO DIRETO|DEBITO DIRECTO)|^PAGAMENTOS?$|PAGAMENTO EFETUADO|COBRANCA (AUTOMATICA|DO EXTRATO)|LIQUIDACAO (DO )?(CARTAO|EXTRATO|SALDO)/;
+  const somaCartao = ls => ls.reduce((a, l) => a + (l.fica ? l.t === 'd' ? l.v : -l.v : 0), 0);
+  function prepararCartao(linhas, valorPago, ja = []) {
+    const usados = new Map(); for (const m of ja) { const k = m.od + m.t + m.v + chave(m.o); usados.set(k, (usados.get(k) || 0) + 1); }
+    const tenta = troca => { const u = new Map(usados); return linhas.map(l => {
+      const t = troca ? l.t === 'd' ? 'r' : 'd' : l.t, k = l.d + t + l.v + chave(l.n), rep = (u.get(k) || 0) > 0; if (rep) u.set(k, u.get(k) - 1);
+      return { ...l, t, rep, fica: !rep && !(t === 'r' && PAGAMENTO.test(norm(l.n))) };
+    }); };
+    const a = tenta(false), b = tenta(true), n = x => x.filter(l => l.t === 'd').length;
+    return somaCartao(a) === valorPago ? a : somaCartao(b) === valorPago ? b : n(b) > n(a) ? b : a;
+  }
+
   // incluirProprias: só quando o utilizador filtra mesmo por essa categoria
   function totais(movs, incluirProprias) {
     const r = { rec: 0, des: 0, cats: {}, catsR: {} };
     for (const m of movs) {
-      if (m.c === PROPRIAS && !incluirProprias) continue;
+      if (neutra(m.c) && !incluirProprias) continue;
       if (m.t === 'r') { r.rec += m.v; r.catsR[m.c] = (r.catsR[m.c] || 0) + m.v; } else { r.des += m.v; r.cats[m.c] = (r.cats[m.c] || 0) + m.v; }
     }
     return r;
@@ -157,5 +174,5 @@
     ...movs.map(m => [m.d, m.t === 'r' ? 'Receita' : 'Despesa', (m.t === 'd' ? '-' : '') + (m.v / 100).toFixed(2).replace('.', ','),
       ...[nomeCat(m.c), m.n, conta(m)].map(csvCampo)].join(';'))].join('\r\n');
 
-  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, norm, chave, lerValor, transferencia, iso, diaNum, valida, somaMes, CONTAS, conta, mesmaConta, criarAdivinho, cruzar, acharPares, candidatos, entreContas, totais, intervalos, acumulado, paraCsv };
+  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, CARTAO, neutra, prepararCartao, somaCartao, norm, chave, lerValor, transferencia, iso, diaNum, valida, somaMes, CONTAS, conta, mesmaConta, criarAdivinho, cruzar, acharPares, candidatos, entreContas, totais, intervalos, acumulado, paraCsv };
 })();

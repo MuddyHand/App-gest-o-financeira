@@ -10,7 +10,7 @@
   function porMes(movs) {
     const r = {};
     for (const m of movs) {
-      if (m.c === L.PROPRIAS) continue;
+      if (L.neutra(m.c)) continue;
       const x = r[m.d.slice(0, 7)] ??= { rec: 0, des: 0, cats: {} };
       if (m.t === 'r') x.rec += m.v; else { x.des += m.v; x.cats[m.c] = (x.cats[m.c] || 0) + m.v; }
     }
@@ -65,7 +65,7 @@
     for (const l of t.linhas.filter(l => !subiu.includes(l) && l.recente >= 3000 && l.vs.slice(-3).every(v => v > 0)).slice(0, 2)) r.push({ tipo: 'corte', c: l.id, p: Math.round(l.recente * 0.1 / 100) * 100, para: l.recente });
     const ult = ms.slice(-4), rep = new Map(), peq = new Map(), tres = ms.slice(-3);
     for (const m of movs) {
-      if (m.t !== 'd' || m.c === L.SEM || m.c === L.PROPRIAS || obrigatoria(m.c)) continue; const ym = m.d.slice(0, 7);
+      if (m.t !== 'd' || m.c === L.SEM || L.neutra(m.c) || obrigatoria(m.c)) continue; const ym = m.d.slice(0, 7);
       if (ult.includes(ym) && !L.transferencia(m.o)) { const k = L.chave(m.o || m.n); if (k) rep.set(k, [...(rep.get(k) || []), m]); }
       if (tres.includes(ym) && m.v <= 1000) { const p = peq.get(m.c) || { q: 0, v: 0 }; p.q++; p.v += m.v; peq.set(m.c, p); }
     }
@@ -108,8 +108,8 @@
     for (const m of mao) if (!r[m.b] || m.d >= r[m.b].d) r[m.b] = { b: m.b, v: m.v, d: m.d, de: 'mao' };
     for (const i of imports) r[i.b] ??= { b: i.b, v: null, d: '', de: '' };
     for (const i of imports) r[i.b].ext = true;
-    for (const m of movs) if (!m.b && m.ct) r[m.ct] ??= { b: m.ct, v: null, d: '', de: '' };
-    for (const x of Object.values(r)) { x.depois = 0; if (x.v !== null) for (const m of movs) { const d = m.b && m.od || m.d; if ((m.b || m.ct) === x.b && d > x.d) { x.v += m.t === 'r' ? m.v : -m.v; x.depois++; if (d > (x.ate || '')) x.ate = d; } } }
+    for (const m of movs) if (!m.b && m.ct && !m.pm) r[m.ct] ??= { b: m.ct, v: null, d: '', de: '' };
+    for (const x of Object.values(r)) { x.depois = 0; if (x.v !== null) for (const m of movs) { if (m.pm) continue; const d = m.b && m.od || m.d; if ((m.b || m.ct) === x.b && d > x.d) { x.v += m.t === 'r' ? m.v : -m.v; x.depois++; if (d > (x.ate || '')) x.ate = d; } } }
     return Object.values(r).sort((a, b) => a.b.localeCompare(b.b, 'pt'));
   }
 

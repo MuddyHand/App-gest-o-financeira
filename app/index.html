@@ -19,6 +19,7 @@
 </header>
 <main id="main"><p class="larg vazio">A abrir os teus dados…</p></main>
 <input type="file" id="ficheiros" accept=".pdf,.xlsx,.xlsm,.xls,.csv" multiple hidden>
+<input type="file" id="visa" accept=".pdf,.xlsx,.xlsm,.xls,.csv" hidden>
 <input type="file" id="copia" accept=".cofre,.json" hidden>
 <div id="largar" hidden><p>Larga aqui os extratos em PDF ou Excel</p></div>
 <div id="aviso" role="status" hidden><span></span><button type="button" id="verrel" hidden>Ver relatório</button><button type="button" id="anular">Anular</button><button type="button" id="fecharaviso" aria-label="Fechar aviso">×</button></div>
@@ -26,7 +27,7 @@
 <dialog id="dmov" aria-labelledby="dmov-t">
   <form method="dialog" id="fmov" novalidate>
     <h2 id="dmov-t">Novo movimento</h2>
-    <fieldset class="tipo tres"><legend class="so-leitor">Tipo</legend>
+    <fieldset class="tipo tres" id="f-tipo"><legend class="so-leitor">Tipo</legend>
       <label><input type="radio" name="t" id="f-d" value="d" checked><span>Despesa</span></label>
       <label><input type="radio" name="t" id="f-r" value="r"><span>Receita</span></label>
       <label><input type="radio" name="t" id="f-e" value="e"><span>Entre contas</span></label></fieldset>
@@ -35,7 +36,7 @@
     <div class="dois"><label id="f-cats">Categoria<select id="f-c"></select></label><label>Data<input id="f-data" type="date"></label></div>
     <div class="conta" id="f-conta"><label><span id="f-ct-nome">Conta de onde sai o dinheiro</span><select id="f-ct"></select></label><label id="f-nova" hidden>Nome da conta<input id="f-cn" autocomplete="off" maxlength="40"></label><label id="f-cand" hidden>Já há um movimento igual nessa conta. É este?<select id="f-cs"></select></label></div>
     <div class="conta" id="g-conta"><label><span id="g-ct-nome">Conta onde entra o dinheiro</span><select id="g-ct"></select></label><label id="g-nova" hidden>Nome da conta<input id="g-cn" autocomplete="off" maxlength="40"></label><label id="g-cand" hidden>Já há um movimento igual nessa conta. É este?<select id="g-cs"></select></label></div>
-    <p class="nota" id="f-orig"></p><label class="visto" id="f-lemb"><input type="checkbox" id="f-l"><span>Aplicar também aos outros movimentos com este texto, e aos próximos</span></label><p class="erro" id="f-erro" role="alert"></p>
+    <p class="nota" id="f-orig"></p><p class="nota" id="f-cartao"></p><button type="button" class="link" id="f-desm" hidden></button><label class="visto" id="f-lemb"><input type="checkbox" id="f-l"><span>Aplicar também aos outros movimentos com este texto, e aos próximos</span></label><p class="erro" id="f-erro" role="alert"></p>
     <div class="botoes"><button type="button" class="perigo" id="f-apagar">Apagar</button><span></span><button type="button" class="leve" data-fechar>Cancelar</button><button class="forte">Guardar</button></div>
   </form>
 </dialog>
