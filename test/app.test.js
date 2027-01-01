@@ -62,12 +62,56 @@ test('relatório não deixa passar nomes nem números', async () => {
   const linhas = await X.linhasDoPdf(F.bcp(), pdfjs), r = X.mascarar(linhas).replace(/^p\d+ y-?\d+ \|/gm, '').replace(/\[-?\d+--?\d+\]/g, '');
   eq(/[0-8]|PESSOA|NETFLIX|GALP|HABITACAO/.test(r), false); eq(/SALDO INICIAL/.test(r) && /DEBITO/.test(r), true);
 });
-test('ficheiro de dados: grava, recupera a versão anterior e não esconde uma perda', () => {
-  const fs = require('fs'), path = require('path'), d = fs.mkdtempSync(path.join(require('os').tmpdir(), 'gf-')), k = require('../disco.js').criarDisco(d);
-  eq(k.ler(), '{}'); k.gravar('{"a":1}'); k.gravar('{"a":2}'); eq(k.ler(), '{"a":2}');
-  fs.writeFileSync(path.join(d, 'dados.json'), '{"a'); eq(k.ler(), '{"a":1}');
-  fs.writeFileSync(path.join(d, 'dados.json'), 'x'); fs.writeFileSync(path.join(d, 'dados-anterior.json'), ''); require('node:assert').throws(() => k.ler());
+const fs = require('node:fs'), path = require('node:path'), cr = require('node:crypto'), as = require('node:assert'), { criarCofre } = require('../cofre.js');
+const pastaNova = () => fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'gf-')), SENHA = 'frase de teste inventada', OUTRA = 'outra frase inventada';
+const tudo = d => fs.readdirSync(d).map(n => fs.readFileSync(path.join(d, n), 'utf8')).join('\n');
+
+test('cofre: cifra, recupera a versão anterior e não esconde uma perda', async () => {
+  const d = pastaNova(), f = path.join(d, 'dados.cofre'), ant = path.join(d, 'dados-anterior.cofre'); let k = criarCofre(d, { versao: '9' });
+  eq(k.estado(), { fase: 'criar', antigos: false }); eq(await k.criar('curta'), { erro: 'fraca' }); eq(await k.criar('aaaaaaaaaaaa'), { erro: 'fraca' });
+  const { codigo } = await k.criar(SENHA); eq(/^([0-9A-HJKMNP-TV-Z]{5}-){4}[0-9A-HJKMNP-TV-Z]{5}$/.test(codigo), true);
+  eq(k.ler(), '{}'); k.gravar('{"a":"SEGREDO1"}'); k.gravar('{"a":"SEGREDO2"}'); eq(/SEGREDO/.test(tudo(d)), false); eq(/SEGREDO/.test(k.copia()), false);
+  k.bloquear(); as.throws(() => k.ler()); as.throws(() => k.gravar('{}')); as.throws(() => k.copia()); eq(k.estado().fase, 'fechado'); await as.rejects(k.criar(SENHA));
+  k = criarCofre(d, { versao: '9' }); eq(await k.abrir(OUTRA), { erro: 'errada' }); as.throws(() => k.ler());
+  eq(await k.abrir(SENHA), { ok: true, porCifrar: 0 }); eq(k.ler(), '{"a":"SEGREDO2"}'); eq(fs.existsSync(path.join(d, 'dados-antes-da-9.cofre')), true);
+  // Estragado: usa a versão anterior. Alterado de propósito, com a soma refeita: o AES-GCM recusa.
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').slice(0, -40)); k.bloquear(); eq((await k.abrir(SENHA)).ok, true); eq(k.ler(), '{"a":"SEGREDO1"}');
+  const j = JSON.parse(fs.readFileSync(f)); delete j.soma; j.dados.ct = 'AAAA' + j.dados.ct.slice(4); j.soma = cr.createHash('sha256').update(JSON.stringify(j)).digest('hex'); fs.writeFileSync(f, JSON.stringify(j)); as.throws(() => k.ler());
+  fs.writeFileSync(f, 'x'); fs.writeFileSync(ant, 'x'); k.bloquear(); eq(k.estado().fase, 'estragado'); await as.rejects(k.abrir(SENHA)); await as.rejects(k.criar(SENHA)); eq(fs.readFileSync(f, 'utf8'), 'x');
   fs.rmSync(d, { recursive: true });
+});
+test('cofre: os dados das versões antigas passam a cifrados e não sobra nada legível', async () => {
+  const d = pastaNova(), por = (n, t) => fs.writeFileSync(path.join(d, n), t), V = '{"a":"SEGREDO"}';
+  por('dados.json', V); por('dados-anterior.json', '{"b":"SEGREDO"}'); por('dados-antes-da-1.4.0.json', '{"c":"SEGREDO"}'); por('dados-danificado-1.json', '{"d":"SEGREDO'); por('dados.json.tmp', 'SEGREDO');
+  let k = criarCofre(d); eq(k.estado(), { fase: 'criar', antigos: true }); eq((await k.criar(SENHA)).porCifrar, 0); eq(k.ler(), V);
+  eq(fs.readdirSync(d).filter(n => !n.endsWith('.cofre')), []); eq(/SEGREDO/.test(tudo(d)), false);
+  eq((await k.abrirCopia(fs.readFileSync(path.join(d, 'dados-antes-da-1.4.0.cofre'), 'utf8'))).docs, '{"c":"SEGREDO"}');
+  // Fechou a meio: o que sobrou é tratado na entrada seguinte, sem tocar nos dados atuais
+  por('dados.json', '{"e":"SEGREDO"}'); k = criarCofre(d); await k.abrir(SENHA); eq(k.ler(), V); eq(/SEGREDO/.test(tudo(d)), false); eq(fs.readdirSync(d).some(n => n.startsWith('dados-antigos-')), true);
+  fs.rmSync(d, { recursive: true });
+  // Principal estragado: vale a versão anterior. Os dois estragados: não cria nada por cima.
+  const e = pastaNova(); fs.writeFileSync(path.join(e, 'dados.json'), '{"a'); fs.writeFileSync(path.join(e, 'dados-anterior.json'), V); k = criarCofre(e); await k.criar(SENHA); eq(k.ler(), V); fs.rmSync(e, { recursive: true });
+  const g = pastaNova(); fs.writeFileSync(path.join(g, 'dados.json'), 'x'); k = criarCofre(g); eq(k.estado().fase, 'estragado'); await as.rejects(k.criar(SENHA)); eq(fs.readdirSync(g), ['dados.json']); fs.rmSync(g, { recursive: true });
+});
+test('cofre: mudar e recuperar trocam a chave, e as cópias antigas abrem com a palavra-passe de então', async () => {
+  const d = pastaNova(); let k = criarCofre(d, { versao: '9' }); const um = await k.criar(SENHA); k.gravar('{"a":1}'); k.bloquear(); await k.abrir(SENHA); const copia = k.copia();
+  eq(await k.mudar(OUTRA, OUTRA), { erro: 'errada' }); const dois = await k.mudar(SENHA, OUTRA); eq(k.ler(), '{"a":1}');
+  for (const n of fs.readdirSync(d)) eq((await k.abrirCopia(fs.readFileSync(path.join(d, n), 'utf8'))).docs, '{"a":1}');
+  eq(await k.abrirCopia(copia), { erro: 'senha' }); eq(await k.abrirCopia(copia, OUTRA), { erro: 'errada' }); eq((await k.abrirCopia(copia, SENHA)).docs, '{"a":1}'); eq((await k.abrirCopia(copia, um.codigo)).docs, '{"a":1}'); eq(await k.abrirCopia('{}'), { erro: 'formato' });
+  k = criarCofre(d); eq(await k.abrir(SENHA), { erro: 'errada' }); eq(await k.recuperar(um.codigo, SENHA), { erro: 'errada' });
+  const tres = await k.recuperar(dois.codigo.toLowerCase().replace(/-/g, ' ').replace(/0/g, 'o'), SENHA); eq([tres.ok, k.ler()], [true, '{"a":1}']);
+  k.bloquear(); eq(await k.recuperar(dois.codigo, OUTRA), { erro: 'errada' }); eq((await k.abrir(SENHA)).ok, true); fs.rmSync(d, { recursive: true });
+});
+test('cofre: o Windows Hello (simulado) abre, só com a assinatura certa, e desliga-se ao mudar a palavra-passe', async () => {
+  const d = pastaNova(), chaves = new Map(), apagadas = []; let recusar = false, pss = false;
+  const ass = (n, x) => recusar ? { erro: 'cancelado' } : { ass: cr.sign('sha256', x, pss ? { key: chaves.get(n).privateKey, padding: cr.constants.RSA_PKCS1_PSS_PADDING } : chaves.get(n).privateKey), pub: chaves.get(n).publicKey.export({ type: 'spki', format: 'der' }) };
+  const hello = { ver: async () => true, criar: async (n, x) => { chaves.set(n, cr.generateKeyPairSync('rsa', { modulusLength: 2048 })); return ass(n, x); }, assinar: async (n, x) => ass(n, x), apagar: async n => { apagadas.push(n); } };
+  const k = criarCofre(d, { hello }); await k.criar(SENHA); k.gravar('{"a":1}');
+  pss = true; eq(await k.helloAtivar(), { erro: 'falhou' }); pss = false; eq(k.estado().hello, false);
+  eq(await k.helloAtivar(), { ok: true }); eq(JSON.parse(k.copia()).hello, undefined); k.bloquear(); eq(k.estado(), { fase: 'fechado', hello: true });
+  recusar = true; eq(await k.helloAbrir(), { erro: 'cancelado' }); recusar = false; eq((await k.helloAbrir()).ok, true); eq(k.ler(), '{"a":1}');
+  k.bloquear(); const n = [...chaves.keys()].at(-1), certa = chaves.get(n); chaves.set(n, cr.generateKeyPairSync('rsa', { modulusLength: 2048 })); eq(await k.helloAbrir(), { erro: 'falhou' }); as.throws(() => k.ler()); chaves.set(n, certa);
+  await k.abrir(SENHA); await k.mudar(SENHA, OUTRA); eq(k.estado().hello, false); eq(apagadas.includes(n), true); k.bloquear(); eq(await k.helloAbrir(), { erro: 'sem' }); fs.rmSync(d, { recursive: true });
 });
 
 test('Montepio: só a tabela conta, do mais recente para o mais antigo, com descrição vazia', async () => {

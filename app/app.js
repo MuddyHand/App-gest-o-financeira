@@ -10,7 +10,7 @@ const dataCurta = s => dataF(s, { day: 'numeric', month: 'long', year: 'numeric'
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const novoId = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-let armazem = null, docs = {}, movs = [], cats = [], limite = 0, dic = [], imports = [], pronto = false, problema = '', mes = null;
+let seguranca = null, armazem = null, docs = {}, movs = [], cats = [], limite = 0, dic = [], imports = [], pronto = false, problema = '', mes = null;
 const filtro = { q: '', c: '', d: '', t: '', p: 'mes', de: '', ate: '' };
 
 // ---------- Dados ----------
@@ -33,7 +33,8 @@ const real = d => { if (armazem?.modo !== 'exemplo') receber(d); };
 async function iniciar() {
   armazem = null; docs = {}; movs = []; mes = null; pronto = false; problema = '';
   try { armazem = await globalThis.Armazem.abrir(real); }
-  catch { problema = 'Não consegui ler o ficheiro de dados deste computador. Não alterei nada. Abre a pasta dos dados e repõe uma cópia de segurança.'; }
+  catch { problema = 'Não consegui ler o ficheiro de dados deste computador. Não alterei nada. Fecha a app, abre a pasta dos dados e põe lá uma cópia de segurança com o nome dados.cofre.'; }
+  seguranca = null; if (globalThis.disco && !problema) globalThis.disco.estado().then(async e => { seguranca = { hello: e.hello, pode: e.hello || await globalThis.disco.helloVer() }; if (ecra() === 'categorias') desenhar(); }).catch(() => {});
   desenhar();
 }
 const nomeCat = id => (cats.find(c => c.id === id) || L.ESPECIAIS.find(c => c.id === id))?.nome || 'Por categorizar';
@@ -287,9 +288,12 @@ function categorias() {
   const bloco = (tp, nome) => `<section class="cartao"><h2>${nome}</h2><div>${cats.filter(c => c.t === tp).map(c => `<div class="mov"><button type="button" data-editcat="${esc(c.id)}">${I.categoria(c.id)}<span class="d">${esc(c.nome)}</span><span class="val">${eur(soma(c.id))}</span><small>${c.o ? 'Escondida' : c.l ? 'Limite de ' + eur(c.l) + ' por mês' : tp === 'd' ? 'Sem limite' : ''}</small></button></div>`).join('')}</div></section>`;
   return `<div class="larg corpo">${avisoExemplo()}<div class="cab"><div><h1>Categorias</h1><p class="nota">Clica numa categoria para mudar o nome ou definir um limite mensal.</p></div><div class="acoes"><button type="button" class="link" data-limite>${limite ? `Limite total: ${eur(limite)} por mês` : 'Definir limite total'}</button><button type="button" class="forte" data-novacat>Nova categoria</button></div></div>${navMes()}<div class="pares">${bloco('d', 'Despesas')}${bloco('r', 'Receitas')}</div>
     <section class="cartao"><h2>Extratos inseridos</h2>${imports.length ? `<div>${imports.map(i => `<div class="mov simples"><div style="padding:10px 0"><span class="d">${esc(i.f)}</span><br><small>${esc(i.b)} · ${plural(i.q, 'movimento', 'movimentos')}</small></div><button type="button" class="link" style="grid-column:auto;display:block" data-retirar="${esc(i.id)}">Retirar</button></div>`).join('')}</div>` : '<p class="nota">Ainda não inseriste nenhum.</p>'}</section>
-    <section class="cartao"><h2>Os teus dados</h2><p class="nota">${armazem?.modo === 'exemplo' ? 'Dados de exemplo. Nada fica guardado.' : 'Guardados só neste computador. A app não usa a internet. Faz uma cópia de segurança de vez em quando: se o disco avariar, não há outra.'}</p>
-    <div class="acoes"><button type="button" data-exportar="csv">Exportar para Excel (CSV)</button><button type="button" data-exportar="json">Fazer cópia de segurança</button><button type="button" data-repor>Repor uma cópia</button>${globalThis.disco ? '<button type="button" data-pasta>Abrir a pasta dos dados</button>' : ''}</div></section></div>`;
+    <section class="cartao"><h2>Os teus dados</h2><p class="nota">${armazem?.modo === 'exemplo' ? 'Dados de exemplo. Nada fica guardado.' : 'Guardados só neste computador, cifrados com a tua palavra-passe. A app não usa a internet. Faz uma cópia de segurança de vez em quando: se o disco avariar, não há outra. A cópia também vai cifrada, mas o ficheiro para Excel não: qualquer pessoa o consegue abrir.'}</p>
+    <div class="acoes"><button type="button" data-exportar="csv">Exportar para Excel (CSV)</button><button type="button" data-exportar="json">Fazer cópia de segurança</button><button type="button" data-repor>Repor uma cópia</button>${globalThis.disco ? '<button type="button" data-pasta>Abrir a pasta dos dados</button>' : ''}</div></section>${blocoSeguranca()}</div>`;
 }
+const blocoSeguranca = () => !globalThis.disco || armazem?.modo === 'exemplo' ? '' : `<section class="cartao" id="seguranca"><h2>Segurança</h2><p class="nota">A app bloqueia sozinha ao fim de 5 minutos sem a usares, e quando o Windows bloqueia ou adormece.</p>
+    <div class="acoes"><button type="button" data-bloquear>Bloquear agora</button><button type="button" data-senha>Mudar palavra-passe ou código</button>${seguranca?.hello ? '<button type="button" data-hello="0">Desativar impressão digital</button>' : seguranca?.pode ? '<button type="button" data-hello="1">Ativar impressão digital</button>' : ''}</div>
+    ${!seguranca ? '' : `<p class="nota">${seguranca.pode ? 'A impressão digital usa o Windows Hello. Atenção: o Windows aceita também o PIN ou o rosto, por isso quem souber o teu PIN do Windows consegue entrar na app.' : 'Para entrares com impressão digital, configura primeiro o Windows Hello nas Definições do Windows e volta a abrir a app.'}</p>`}</section>`;
 function biblioteca() {
   return `<div class="larg corpo">${avisoExemplo()}<div class="cab"><div><h1>Biblioteca</h1><p class="nota">O texto que vem do banco e a descrição e categoria que escolheste para ele. A app usa-as sozinha nos próximos extratos.</p></div><button type="button" class="forte" data-novadic>Nova associação</button></div>
     <section class="cartao"><h2>${plural(dic.length, 'associação', 'associações')}</h2>
@@ -339,6 +343,13 @@ main.addEventListener('click', async e => {
   else if ('exemplo' in d) { mes = null; armazem = globalThis.Armazem.abrirExemplo(globalThis.dadosExemplo(new Date()), receber); desenhar(); }
   else if ('sair' in d) { Object.assign(filtro, { q: '', c: '', d: '', t: '', p: 'mes', de: '', ate: '' }); iniciar(); }
   else if ('pasta' in d) globalThis.disco.abrirPasta();
+  else if ('bloquear' in d) globalThis.disco.bloquear();
+  else if ('senha' in d) globalThis.Entrada.mudar(() => { if (seguranca) seguranca.hello = false; desenhar(); avisar('Palavra-passe e código mudados.'); });
+  else if (d.hello) {
+    b.disabled = true; const liga = d.hello === '1', r = await (liga ? globalThis.disco.helloAtivar() : globalThis.disco.helloDesativar()).catch(() => ({ erro: 'falhou' }));
+    if (r.ok) seguranca.hello = liga; desenhar();
+    avisar(r.ok ? liga ? 'Impressão digital ativada. A palavra-passe continua a servir.' : 'Impressão digital desativada.' : r.erro === 'cancelado' ? 'Pedido cancelado. Nada mudou.' : 'O Windows Hello não deixou ativar a impressão digital. Nada mudou: continuas a entrar com a palavra-passe.');
+  }
   else if ('repor' in d) $('copia').click();
   else if (d.exportar) exportar(d.exportar);
 });
@@ -475,9 +486,10 @@ $('c-ocultar').onclick = async () => { if (await guardarCat({ nome: catEd.nome, 
 document.querySelectorAll('[data-fechar]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
 async function exportar(tipo) {
-  const csv = tipo === 'csv', nome = csv ? 'movimentos.csv' : `copia-gestao-financeira-${L.iso(new Date())}.json`;
-  const data = csv ? L.paraCsv([...movs].reverse(), nomeCat) : JSON.stringify({ app: 'gestao-financeira', versao: 1, docs });
+  const csv = tipo === 'csv', nome = csv ? 'movimentos.csv' : `copia-gestao-financeira-${L.iso(new Date())}.${globalThis.disco ? 'cofre' : 'json'}`;
+  if (!csv && armazem?.modo === 'exemplo') return avisar('Sai do exemplo para fazeres uma cópia dos teus dados.');
   try {
+  const data = csv ? L.paraCsv([...movs].reverse(), nomeCat) : globalThis.disco ? await globalThis.disco.copia() : JSON.stringify({ app: 'gestao-financeira', versao: 1, docs });
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   } catch { avisar('O ficheiro não foi guardado.'); }
 }
@@ -485,7 +497,9 @@ $('copia').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const mud = [];
   try {
-    const j = JSON.parse(await f.text()); if (j.app !== 'gestao-financeira' || !j.docs) throw 0;
+    let j = JSON.parse(await f.text());
+    if (j.cofre) { const t = await globalThis.Entrada.copia(JSON.stringify(j)); if (t === null) return; j = { app: 'gestao-financeira', docs: JSON.parse(t) }; }
+    if (j.app !== 'gestao-financeira' || !j.docs) throw 0;
     for (const [doc, v] of Object.entries(j.docs)) {
       const campo = /^m\d{4}-\d\d$/.test(doc) ? 'movs' : { cats: 'c', imports: 'i', dic: 'r' }[doc]; if (!campo) continue;
       for (const [id, x] of limpos(v[campo])) {
@@ -497,5 +511,7 @@ $('copia').onchange = async e => {
   aplicar(mud, `Cópia reposta, com ${plural(mud.filter(m => m[1] === 'movs').length, 'movimento', 'movimentos')}.`);
 };
 
-iniciar();
+$('bloquear').onclick = () => globalThis.disco.bloquear();
+if (globalThis.disco) { $('bloquear').hidden = false; globalThis.Entrada.iniciar(iniciar).catch(() => { delete document.body.dataset.fechado; iniciar(); }); }
+else { delete document.body.dataset.fechado; iniciar(); }
 }

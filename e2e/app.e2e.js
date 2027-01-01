@@ -4,8 +4,12 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
 const F = require('../test/extratos-ficticios.js');
 const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'gestao-')), exe = process.env.GESTAO_EXE;
 const pdf = (n, b) => { const p = path.join(pasta, n); fs.writeFileSync(p, b); return p; };
-async function abrir() {
-  const app = await _electron.launch({ executablePath: exe || require('electron'), args: [...(exe ? [] : [path.join(__dirname, '..')]), ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], env: { ...process.env, GESTAO_PASTA: pasta }, timeout: 60000 });
+const SENHA = 'frase de teste inventada', OUTRA = 'outra frase inventada';
+const acabarCodigo = async p => { const c = await p.textContent('#e-cod', { timeout: 20000 }); await p.fill('#e-fim', c.slice(-5)); await p.click('#entrada .forte'); return c; };
+const entrar = async (p, s = SENHA) => { await p.fill('#e-s', s); await p.click('#entrada .forte'); };
+const tudo = () => fs.readdirSync(pasta).filter(n => /^dados/.test(n)).map(n => fs.readFileSync(path.join(pasta, n), 'utf8')).join('\n');
+async function abrir(mais = {}) {
+  const app = await _electron.launch({ executablePath: exe || require('electron'), args: [...(exe ? [] : [path.join(__dirname, '..')]), ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], env: { ...process.env, GESTAO_PASTA: pasta, ...mais }, timeout: 60000 });
   const p = await app.firstWindow(); p.setDefaultTimeout(process.env.CI ? 20000 : 6000);
   p.on('pageerror', e => { console.error(e); process.exitCode = 1; });
   return { app, p, aviso: async re => { await p.waitForFunction(r => { const a = document.querySelector('#aviso'); return !a.hidden && new RegExp(r).test(a.textContent); }, re); return p.textContent('#aviso span'); } };
@@ -13,6 +17,11 @@ async function abrir() {
 (async () => {
   const tres = [pdf('cgd.pdf', F.cgd()), pdf('montepio.pdf', F.montepio()), pdf('bcp.pdf', F.bcp())];
   let { app, p, aviso } = await abrir();
+  // Primeira vez: palavra-passe e código de recuperação
+  await p.waitForSelector('#e-s1'); assert.equal(await p.isVisible('header'), false); await p.screenshot({ path: path.join(pasta, '8-criar.png') });
+  await p.fill('#e-s1', SENHA); await p.fill('#e-s2', 'x'); await p.click('#entrada .forte'); await p.waitForSelector('text=não são iguais');
+  await p.fill('#e-s2', SENHA); await p.click('#entrada .forte'); await p.waitForSelector('#e-cod', { timeout: 20000 }); await p.screenshot({ path: path.join(pasta, '9-codigo.png') });
+  await p.fill('#e-fim', '?????'); await p.click('#entrada .forte'); await p.waitForSelector('text=Não corresponde'); await acabarCodigo(p);
   await p.waitForSelector('[data-importar]');
   await p.screenshot({ path: path.join(pasta, '0-vazio.png') });
   await p.setInputFiles('#ficheiros', tres);
@@ -70,7 +79,10 @@ async function abrir() {
   assert.equal(await app.evaluate(({ session }) => session.defaultSession.fetch('https://example.com').then(() => 'ligou', () => 'recusado')), 'recusado');
   await app.close();
 
+  assert.doesNotMatch(tudo(), /ZXPTO|NETFLIX|Explica/i); assert.equal(fs.readdirSync(pasta).some(n => /^dados.*\.json/.test(n)), false);
   ({ app, p, aviso } = await abrir());
+  await p.waitForSelector('#e-s'); await p.screenshot({ path: path.join(pasta, '10-entrar.png') }); await entrar(p, OUTRA); await p.waitForSelector('text=Não está certa', { timeout: 20000 });
+  assert.equal(await p.evaluate(() => globalThis.disco.ler().then(() => 'leu', () => 'recusado')), 'recusado'); await entrar(p); await p.waitForSelector('#entrada', { state: 'hidden', timeout: 20000 });
   await p.click('a[href="#movimentos"]'); await p.waitForSelector('#lista .mov');
   assert.match(await p.textContent('#lista .nota'), /^18 movimentos/);
   // A biblioteca sobrevive ao fecho, é editável e usa-se sozinha no extrato seguinte
@@ -99,12 +111,23 @@ async function abrir() {
   await p.click('a[href="#categorias"]'); await p.locator('[data-retirar]').last().click(); await aviso('retirado, com 8');
   await p.click('[data-editcat=super]'); await p.fill('#c-l', '20'); await p.click('#fcat .forte'); await aviso('Categoria guardada');
   await p.click('a[href="#resumo"]'); await p.waitForSelector('aside .mau');
+
+  // Cópia cifrada, mudar a palavra-passe, bloquear, e repor a cópia feita com a palavra-passe antiga
+  await p.click('a[href="#categorias"]'); await p.waitForSelector('#seguranca .nota:last-child'); await p.locator('#seguranca').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(pasta, '11-seguranca.png') });
+  const copia = path.join(pasta, 'c.cofre'); fs.writeFileSync(copia, await p.evaluate(() => globalThis.disco.copia())); assert.doesNotMatch(fs.readFileSync(copia, 'utf8'), /NETFLIX/i);
+  await p.click('[data-senha]'); await p.fill('#e-s', SENHA); await p.fill('#e-s1', OUTRA); await p.fill('#e-s2', OUTRA); await p.click('#entrada .forte'); await p.waitForSelector('#e-cod', { timeout: 20000 }); const codigo = await acabarCodigo(p); await aviso('mudados');
+  await p.click('#bloquear'); await p.waitForSelector('#e-s'); assert.doesNotMatch(await p.content(), /NETFLIX|ZXPTO/i); await entrar(p); await p.waitForSelector('text=Não está certa', { timeout: 20000 });
+  await p.click('[data-e=esqueci]'); await p.fill('#e-c', codigo); await p.fill('#e-s1', SENHA); await p.fill('#e-s2', SENHA); await p.click('#entrada .forte'); await p.waitForSelector('#e-cod', { timeout: 20000 }); await acabarCodigo(p); await p.waitForSelector('#seguranca');
+  await p.setInputFiles('#copia', copia); await p.waitForSelector('#e-s'); await entrar(p, OUTRA); await p.waitForSelector('text=Não está certa', { timeout: 20000 }); await entrar(p); await aviso('Cópia reposta');
   await app.close();
 
-  fs.writeFileSync(path.join(pasta, 'dados.json'), 'x'); fs.writeFileSync(path.join(pasta, 'dados-anterior.json'), 'x');
+  // Bloqueio por inatividade
+  ({ app, p } = await abrir({ GESTAO_INATIVO: '4000' })); await p.waitForSelector('#e-s'); await entrar(p); await p.waitForSelector('#entrada', { state: 'hidden', timeout: 20000 }); await p.waitForSelector('#e-s', { timeout: 20000 }); await app.close();
+
+  fs.writeFileSync(path.join(pasta, 'dados.cofre'), 'x'); fs.writeFileSync(path.join(pasta, 'dados-anterior.cofre'), 'x');
   ({ app, p } = await abrir());
   await p.waitForSelector('text=Não consegui ler o ficheiro de dados'); await app.close();
-  assert.equal(fs.readFileSync(path.join(pasta, 'dados.json'), 'utf8'), 'x');
+  assert.equal(fs.readFileSync(path.join(pasta, 'dados.cofre'), 'utf8'), 'x');
   if (process.env.GESTAO_FOTOS) for (const f of fs.readdirSync(pasta).filter(f => f.endsWith('.png'))) { fs.mkdirSync(process.env.GESTAO_FOTOS, { recursive: true }); fs.copyFileSync(path.join(pasta, f), path.join(process.env.GESTAO_FOTOS, f)); }
   fs.rmSync(pasta, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   console.log('Tudo certo', exe ? 'no .exe' : 'na app');

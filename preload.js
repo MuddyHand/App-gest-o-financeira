@@ -1,6 +1,3 @@
 const { contextBridge, ipcRenderer } = require('electron');
-contextBridge.exposeInMainWorld('disco', {
-  ler: () => ipcRenderer.invoke('ler'),
-  gravar: t => ipcRenderer.invoke('gravar', t),
-  abrirPasta: () => ipcRenderer.invoke('pasta'),
-});
+const pedir = n => (...a) => ipcRenderer.invoke(n, ...a);
+contextBridge.exposeInMainWorld('disco', Object.fromEntries(['estado', 'criar', 'abrir', 'recuperar', 'mudar', 'ler', 'gravar', 'copia', 'abrirCopia', 'bloquear', 'atividade', 'abrirPasta', 'helloVer', 'helloAtivar', 'helloDesativar', 'helloAbrir'].map(n => [n, pedir(n)])));

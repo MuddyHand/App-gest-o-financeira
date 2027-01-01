@@ -1,7 +1,7 @@
-// Janela da app. Os dados ficam num ficheiro deste computador e a app não tem acesso à rede.
-const { app, BrowserWindow, ipcMain, session, Menu, shell } = require('electron');
+// Janela da app. Os dados ficam num ficheiro cifrado deste computador e a app não tem acesso à rede.
+const { app, BrowserWindow, ipcMain, session, Menu, shell, powerMonitor } = require('electron');
 const path = require('node:path');
-const { criarDisco } = require('./disco.js');
+const { criarCofre } = require('./cofre.js'), { criarHello } = require('./hello.js');
 
 const base = process.env.GESTAO_PASTA || (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Gestao Financeira Dados') : null);
 if (base) app.setPath('userData', base);
@@ -32,12 +32,18 @@ else {
     // Só ficheiros da própria app: qualquer pedido à internet é recusado
     session.defaultSession.webRequest.onBeforeRequest((d, ok) => ok({ cancel: !/^(file|blob|data|devtools):/.test(d.url) }));
     session.defaultSession.setPermissionRequestHandler((_, p, ok) => ok(p === 'clipboard-sanitized-write'));
-    const disco = criarDisco(app.getPath('userData'));
-    try { disco.antesDaVersao(app.getVersion()); } catch { /* a cópia é uma segurança extra: a app abre na mesma */ }
-    const daApp = e => { if (!e.senderFrame?.url.startsWith('file:')) throw new Error('origem recusada'); };
-    ipcMain.handle('ler', e => { daApp(e); return disco.ler(); });
-    ipcMain.handle('gravar', (e, t) => { daApp(e); return disco.gravar(t); });
-    ipcMain.handle('pasta', e => { daApp(e); return shell.openPath(app.getPath('userData')); });
+    const cofre = criarCofre(app.getPath('userData'), { versao: app.getVersion(), hello: criarHello(path.join(process.resourcesPath, 'hello.exe')) });
+    // Bloqueia ao fim de 5 minutos sem usar a app e quando o Windows bloqueia ou adormece. Recarregar limpa os dados da página.
+    const INATIVO = Math.min(3e5, Number(process.env.GESTAO_INATIVO) || 3e5); let relogio;
+    const bloquear = () => { clearTimeout(relogio); if (cofre.estado().fase !== 'aberto') return; cofre.bloquear(); janela?.webContents.reload(); };
+    const atividade = () => { clearTimeout(relogio); relogio = setTimeout(bloquear, INATIVO); };
+    for (const ev of ['lock-screen', 'suspend']) powerMonitor.on(ev, bloquear);
+    const acoes = { ...cofre, bloquear, atividade, abrirPasta: () => shell.openPath(app.getPath('userData')) };
+    for (const n in acoes) ipcMain.handle(n, (e, ...a) => {
+      if (!e.senderFrame?.url.startsWith('file:')) throw new Error('origem recusada');
+      if (!['estado', 'bloquear'].includes(n)) atividade();
+      return acoes[n](...a);
+    });
     abrirJanela();
   });
   app.on('window-all-closed', () => app.quit());

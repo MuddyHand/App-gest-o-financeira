@@ -12,7 +12,7 @@
     "electron-builder": "26.18.0",
     "playwright-core": "1.66.1"
   },
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Gestão financeira pessoal: lê extratos bancários em PDF, só neste computador",
   "author": "MuddyHand",
   "main": "main.js",
@@ -26,9 +26,19 @@
     "files": [
       "main.js",
       "preload.js",
-      "disco.js",
+      "cofre.js",
+      "hello.js",
       "app/**",
       "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "hello",
+        "to": ".",
+        "filter": [
+          "hello.exe"
+        ]
+      }
     ],
     "win": {
       "target": "nsis",
