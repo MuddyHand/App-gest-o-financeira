@@ -46,14 +46,16 @@ test('movimento escrito à mão liga-se ao extrato', () => {
   const r = L.cruzar([{ d: '2026-12-05', v: 500, t: 'd', n: 'CAFE' }], [{ id: 'm', d: '2026-12-03', v: 500, t: 'd', n: 'café', b: '' }], 'CGD');
   eq([r.novas.length, r.ligadas[0].mov.id], [0, 'm']);
 });
-test('categorias: regras e aprendizagem', () => {
-  const g = L.criarAdivinho([{ d: '2026-01-01', t: 'd', c: 'educ', n: 'x', o: 'COMPRA 11 ZXPTO LDA', a: 0 }]);
-  eq([g('COMPRA 99 ZXPTO LDA', 'd'), g('COMPRA PINGO DOCE', 'd'), g('UBER EATS', 'd'), g('UBER TRIP', 'd'), g('ORDENADO', 'r'), g('QQ', 'd')], ['educ', 'super', 'rest', 'transp', 'sal', 'x']);
+test('categorias: biblioteca primeiro, regras depois', () => {
+  const g = L.criarAdivinho([{ id: 'a', t: 'd', k: 'COMPRA ZXPTO LDA', n: 'Explicações', c: 'educ' }, { id: 'b', t: 'd', k: 'LIDL', n: 'Lidl', c: 'rest', x: 1 }, { id: 'c', t: 'd', k: 'COMPRA', n: 'não', c: 'casa' }]);
+  eq(g('COMPRA 99 ZXPTO LDA', 'd'), { c: 'educ', n: 'Explicações', e: 'a' });
+  eq(['COMPRA 1 LIDL PORTO', 'COMPRA LIDLANDIA', 'COMPRA PINGO DOCE', 'UBER EATS', 'UBER TRIP', 'QQ', ''].map(x => g(x, 'd').c), ['rest', 'super', 'super', 'rest', 'transp', 'x', 'x']);
+  eq([g('ORDENADO', 'r').c, g('COMPRA 99 ZXPTO LDA', 'r').c], ['sal', 'x']);
 });
 test('transferência entre dois bancos sai dos totais', () => {
   const b = { a: 1, v: 30000 }, ms = [{ ...b, id: '1', t: 'd', b: 'CGD', d: '2026-12-10', o: 'TRF PARA' }, { ...b, id: '2', t: 'r', b: 'Banco Montepio', d: '2026-12-11', o: 'TRANSFERENCIA DE' }];
   eq(L.acharProprias(ms), ['1', '2']);
-  eq(L.totais(ms.map(m => ({ ...m, c: L.PROPRIAS }))), { rec: 0, des: 0, cats: {} });
+  eq(L.totais(ms.map(m => ({ ...m, c: L.PROPRIAS }))), { rec: 0, des: 0, cats: {}, catsR: {} });
 });
 
 test('relatório não deixa passar nomes nem números', async () => {
@@ -77,7 +79,7 @@ test('Montepio: só a tabela conta, do mais recente para o mais antigo, com desc
   }
 });
 test('transferências só com número não se confundem umas com as outras', () => {
-  eq([L.chave('TRF. 0000999') === L.chave('TRF. 0000998'), L.chave('COMPRA 11 LIDL') === L.chave('COMPRA 22 LIDL'), L.criarAdivinho([{ d: '2026-01-01', t: 'd', c: 'casa', n: 'Sem descrição', o: '', a: 0 }])('', 'd')], [false, true, 'x']);
+  eq([L.chave('TRF. 0000999') === L.chave('TRF. 0000998'), L.chave('COMPRA 11 LIDL') === L.chave('COMPRA 22 LIDL'), L.criarAdivinho([{ id: 'a', t: 'd', k: '', c: 'casa', n: '', x: 1 }])('', 'd').c], [false, true, 'x']);
 });
 
 test('Millennium online: cabeçalho em duas linhas, DD/MM/AAAA e coluna Montante', async () => {
@@ -95,4 +97,10 @@ test('CGD online: débito e crédito à esquerda, dois saldos, categoria e descr
     eq(r.linhas.map(l => [l.d, l.t, l.v, l.n]), [['2026-12-30', 'd', 1415, 'LOJA INVENTADA DE TESTE'], ['2026-12-30', 'd', 102290, 'MOVEIS EXEMPLO'], ['2026-12-23', 'r', 150000, 'ORDENADO EXEMPLO'], ['2026-12-22', 'd', 100, 'CAFE']]);
     eq(r.saldo, { v: 98585, d: '2026-12-30' });
   }
+});
+
+test('período: meses até dois anos, depois anos; acumulado soma por dia', () => {
+  eq(L.intervalos('2026-11-15', '2027-01-02'), ['2026-11', '2026-12', '2027-01']);
+  eq([L.intervalos('2025-01-01', '2026-12-31').length, L.intervalos('2024-12-01', '2026-12-31')], [24, ['2024', '2025', '2026']]);
+  eq(L.acumulado([{ d: '2026-01-02', v: 5 }, { d: '2026-01-01', v: 3 }, { d: '2026-01-02', v: 1 }], m => m.v), [{ d: '2026-01-01', v: 3 }, { d: '2026-01-02', v: 9 }]);
 });

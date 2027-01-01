@@ -60,16 +60,17 @@
   const valida = s => /^\d{4}-\d\d-\d\d$/.test(s) && new Date(diaNum(s) * 864e5).toISOString().slice(0, 10) === s;
   const somaMes = (ym, n) => { const [a, m] = ym.split('-').map(Number); return iso(new Date(a, m - 1 + n, 1)).slice(0, 7); };
 
-  // O que o utilizador já escolheu para o mesmo comerciante vale mais do que as regras
-  function criarAdivinho(movs) {
-    const aprendido = new Map();
-    for (const m of [...movs].sort((a, b) => a.d < b.d ? -1 : 1))
-      if (!m.a && m.c !== SEM) aprendido.set(m.t + chave(m.o || m.n), m.c);
+  /* Biblioteca: [{id, t, k, n, c, x}]. k é a chave do texto do banco; com x, basta o texto conter k.
+     O que está na biblioteca vale mais do que as regras da app. Devolve {c, n, e}: categoria, descrição e associação usada. */
+  function criarAdivinho(dic) {
+    const exatas = new Map(dic.map(e => [e.t + e.k, e]));
+    const contem = dic.filter(e => e.x).sort((a, b) => b.k.length - a.k.length);
     return (desc, t) => {
-      const ja = aprendido.get(t + chave(desc));
-      if (ja) return ja;
+      const k = chave(desc); if (!k) return { c: SEM, n: '', e: '' };
+      const e = exatas.get(t + k) || contem.find(e => e.t === t && ` ${k} `.includes(` ${e.k} `));
+      if (e) return { c: e.c, n: e.n, e: e.id };
       const s = norm(desc);
-      return (t === 'd' ? REGRAS_D : REGRAS_R).find(([, r]) => r.test(s))?.[0] ?? SEM;
+      return { c: (t === 'd' ? REGRAS_D : REGRAS_R).find(([, r]) => r.test(s))?.[0] ?? SEM, n: '', e: '' };
     };
   }
 
@@ -103,7 +104,7 @@
 
   // Transferência que sai de um banco e entra noutro não é despesa nem receita
   function acharProprias(movs) {
-    const trf = movs.filter(m => m.a && m.b && /\bTRF|TRANSF/.test(norm(m.o)));
+    const trf = movs.filter(m => m.a === 1 && m.b && /\bTRF|TRANSF/.test(norm(m.o)));
     const ent = trf.filter(m => m.t === 'r'), ids = [];
     for (const s of trf.filter(m => m.t === 'd')) {
       const i = ent.findIndex(e => e.v === s.v && e.b !== s.b && Math.abs(diaNum(e.d) - diaNum(s.d)) <= 3);
@@ -112,13 +113,27 @@
     return ids;
   }
 
-  function totais(movs) {
-    const r = { rec: 0, des: 0, cats: {} };
+  // incluirProprias: só quando o utilizador filtra mesmo por essa categoria
+  function totais(movs, incluirProprias) {
+    const r = { rec: 0, des: 0, cats: {}, catsR: {} };
     for (const m of movs) {
-      if (m.c === PROPRIAS) continue;
-      if (m.t === 'r') r.rec += m.v; else { r.des += m.v; r.cats[m.c] = (r.cats[m.c] || 0) + m.v; }
+      if (m.c === PROPRIAS && !incluirProprias) continue;
+      if (m.t === 'r') { r.rec += m.v; r.catsR[m.c] = (r.catsR[m.c] || 0) + m.v; } else { r.des += m.v; r.cats[m.c] = (r.cats[m.c] || 0) + m.v; }
     }
     return r;
+  }
+
+  // Colunas do gráfico para um intervalo: meses, ou anos quando são muitos
+  function intervalos(de, ate) {
+    const a = de.slice(0, 7), b = ate.slice(0, 7), r = [];
+    for (let m = a; m <= b && r.length <= 24; m = somaMes(m, 1)) r.push(m);
+    if (r.length <= 24) return r;
+    return Array.from({ length: +b.slice(0, 4) - +a.slice(0, 4) + 1 }, (_, i) => String(+a.slice(0, 4) + i));
+  }
+  // Soma acumulada dia a dia. sinal(m) diz quanto conta cada movimento.
+  function acumulado(movs, sinal) {
+    const dias = new Map(); for (const m of movs) dias.set(m.d, (dias.get(m.d) || 0) + sinal(m));
+    let s = 0; return [...dias].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([d, v]) => ({ d, v: s += v }));
   }
 
   const csvCampo = s => { s = String(s ?? ''); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -126,5 +141,5 @@
     ...movs.map(m => [m.d, m.t === 'r' ? 'Receita' : 'Despesa', (m.t === 'd' ? '-' : '') + (m.v / 100).toFixed(2).replace('.', ','),
       ...[nomeCat(m.c), m.n, m.b].map(csvCampo)].join(';'))].join('\r\n');
 
-  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, norm, chave, lerValor, iso, diaNum, valida, somaMes, criarAdivinho, cruzar, acharProprias, totais, paraCsv };
+  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, norm, chave, lerValor, iso, diaNum, valida, somaMes, criarAdivinho, cruzar, acharProprias, totais, intervalos, acumulado, paraCsv };
 })();

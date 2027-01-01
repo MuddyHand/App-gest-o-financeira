@@ -11,7 +11,7 @@
 <header>
   <div class="larg topo">
     <strong class="marca">Gestão financeira</strong>
-    <nav aria-label="Secções"><a href="#resumo">Resumo</a><a href="#movimentos">Movimentos</a><a href="#categorias">Categorias</a></nav>
+    <nav aria-label="Secções"><a href="#resumo">Resumo</a><a href="#movimentos">Movimentos</a><a href="#categorias">Categorias</a><a href="#biblioteca">Biblioteca</a></nav>
   </div>
 </header>
 <main id="main"><p class="larg vazio">A abrir os teus dados…</p></main>
@@ -29,7 +29,7 @@
     <label>Valor em euros<input id="f-v" class="valor" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
     <label>Descrição<input id="f-n" autocomplete="off" maxlength="120"></label>
     <div class="dois"><label>Categoria<select id="f-c"></select></label><label>Data<input id="f-data" type="date"></label></div>
-    <p class="nota" id="f-orig"></p><p class="erro" id="f-erro" role="alert"></p>
+    <p class="nota" id="f-orig"></p><label class="visto" id="f-lemb"><input type="checkbox" id="f-l"><span>Usar esta descrição e categoria sempre que o banco usar este texto</span></label><p class="erro" id="f-erro" role="alert"></p>
     <div class="botoes"><button type="button" class="perigo" id="f-apagar">Apagar</button><span></span><button type="button" class="leve" data-fechar>Cancelar</button><button class="forte">Guardar</button></div>
   </form>
 </dialog>
@@ -46,6 +46,29 @@
   <label id="c-lim">Limite por mês, em euros (opcional)<input id="c-l" inputmode="decimal" autocomplete="off" placeholder="Sem limite"></label>
   <p class="erro" id="c-erro" role="alert"></p>
   <div class="botoes"><button type="button" class="perigo" id="c-ocultar">Esconder</button><span></span><button type="button" class="leve" data-fechar>Cancelar</button><button class="forte">Guardar</button></div>
+</form></dialog>
+<dialog id="dperg" aria-labelledby="dperg-t"><form method="dialog" id="fperg" novalidate>
+  <p class="nota" id="p-res"></p>
+  <h2 id="dperg-t">Que movimento é este?</h2>
+  <div class="chamada"><span><b id="p-o"></b><br><span class="nota" id="p-det"></span></span><b class="val" id="p-v"></b></div>
+  <label>Descrição<input id="p-n" autocomplete="off" maxlength="120"></label>
+  <label>Categoria<select id="p-c"></select></label>
+  <label id="p-nova" hidden>Nome da nova categoria<input id="p-nc" autocomplete="off" maxlength="40"></label>
+  <label class="visto" id="p-lemb"><input type="checkbox" id="p-l"><span>Lembrar para os próximos movimentos com este texto</span></label>
+  <p class="erro" id="p-erro" role="alert"></p>
+  <div class="botoes"><button type="button" class="leve" data-fechar>Responder depois</button><span></span><button type="button" class="leve" id="p-saltar">Saltar</button><button class="forte">Guardar</button></div>
+</form></dialog>
+<dialog id="ddic" aria-labelledby="ddic-t"><form method="dialog" id="fdic" novalidate>
+  <h2 id="ddic-t">Associação</h2>
+  <label>Texto do banco<input id="d-k" autocomplete="off" maxlength="120"></label>
+  <p class="nota">Podes encurtar. Com "LIDL", a app reconhece todos os movimentos que tenham essa palavra. Os números soltos não contam.</p>
+  <fieldset class="tipo" id="d-tipo"><legend class="so-leitor">Tipo</legend>
+    <label><input type="radio" name="dt" id="d-d" value="d" checked><span>Despesa</span></label>
+    <label><input type="radio" name="dt" id="d-r" value="r"><span>Receita</span></label></fieldset>
+  <label>Descrição<input id="d-n" autocomplete="off" maxlength="120"></label>
+  <label>Categoria<select id="d-c"></select></label>
+  <p class="erro" id="d-erro" role="alert"></p>
+  <div class="botoes"><button type="button" class="perigo" id="d-apagar">Apagar</button><span></span><button type="button" class="leve" data-fechar>Cancelar</button><button class="forte">Guardar</button></div>
 </form></dialog>
 <dialog id="drel" aria-labelledby="drel-t"><form method="dialog">
   <h2 id="drel-t">Relatório sem dados pessoais</h2>

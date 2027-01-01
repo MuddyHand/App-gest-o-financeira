@@ -1,5 +1,6 @@
 /* Onde ficam os dados: num ficheiro deste computador (app) ou, ao desenvolver num navegador, no localStorage.
-   Documentos: "mAAAA-MM" {movs:{id:mov|null}}, "cats" {c:{id:cat}}, "imports" {i:{id:imp|null}}. */
+   Documentos: "mAAAA-MM" {movs:{id:mov|null}}, "cats" {c:{id:cat}}, "imports" {i:{id:imp|null}},
+   "dic" {r:{id:associação|null}}. */
 (() => {
   const CHAVE = 'gestao-financeira-v1', disco = globalThis.disco;
   const juntar = (a, b) => { const r = { ...a }; for (const k in b) { if (b[k] === null) delete r[k]; else r[k] = typeof b[k] === 'object' && r[k] && typeof r[k] === 'object' ? juntar(r[k], b[k]) : b[k]; } return r; };

@@ -10,8 +10,8 @@ const dataCurta = s => dataF(s, { day: 'numeric', month: 'long', year: 'numeric'
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const novoId = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-let armazem = null, docs = {}, movs = [], cats = [], imports = [], pronto = false, problema = '', mes = null;
-const filtro = { q: '', c: '' };
+let armazem = null, docs = {}, movs = [], cats = [], dic = [], imports = [], pronto = false, problema = '', mes = null;
+const filtro = { q: '', c: '', d: '', t: '', p: 'mes', de: '', ate: '' };
 
 // ---------- Dados ----------
 const limpos = o => Object.entries(o || {}).filter(([, v]) => v);
@@ -23,6 +23,7 @@ function receber(d) {
   const base = L.CATEGORIAS.map(x => ({ ...x, ...c[x.id] }));
   const extra = Object.entries(c).filter(([id, v]) => v?.nome && v.t && !L.CATEGORIAS.some(x => x.id === id)).map(([id, v]) => ({ id, ...v }));
   cats = [...base, ...extra];
+  dic = limpos(d.dic?.r).map(([id, e]) => ({ ...e, id })).sort((a, b) => (a.n || a.o).localeCompare(b.n || b.o, 'pt'));
   imports = limpos(d.imports?.i).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.em < b.em ? 1 : -1);
   if (!mes) { const hoje = L.iso(new Date()).slice(0, 7); const com = movs.find(m => m.d.slice(0, 7) <= hoje); mes = com ? com.d.slice(0, 7) : hoje; }
   desenhar();
@@ -76,7 +77,7 @@ let aImportar = false, ultimoRel = null;
 async function importar(ficheiros) {
   const fs = [...ficheiros]; if (!fs.length || aImportar) return;
   if (!armazem || !pronto) return avisar(problema || 'Os teus dados ainda estão a abrir.');
-  aImportar = true; ultimoRel = null; const res = [], erros = [], volta = []; let novosMes = '';
+  aImportar = true; ultimoRel = null; const res = [], erros = [], volta = []; let novosMes = ''; const idsNovos = new Set();
   try {
     for (const f of fs) {
       avisar(`A ler ${f.name}…`);
@@ -88,8 +89,9 @@ async function importar(ficheiros) {
       if (!r.linhas.length) { if (r.temTexto) ultimoRel = r.relatorio; erros.push(r.temTexto ? `Não encontrei movimentos em ${f.name}.` : `${f.name} parece ser uma imagem digitalizada, sem texto para ler.`); continue; }
       let linhas = r.linhas, revisto = false;
       if (!r.fiavel || r.banco === 'Outro banco') { linhas = await rever(f.name, r); revisto = true; if (!linhas) { erros.push(`${f.name} não foi introduzido.`); continue; } }
-      const x = L.cruzar(linhas, movs, r.banco), g = novoId(), adivinha = L.criarAdivinho(movs);
-      const novos = x.novas.map((l, i) => ({ id: g + i.toString(36).padStart(3, '0'), d: l.d, od: l.d, t: l.t, v: l.v, n: l.n || 'Sem descrição', o: l.n, b: r.banco, c: adivinha(l.n, l.t), a: 1, g }));
+      const x = L.cruzar(linhas, movs, r.banco), g = novoId(), adivinha = L.criarAdivinho(dic);
+      const novos = x.novas.map((l, i) => { const s = adivinha(l.n, l.t); return { id: g + i.toString(36).padStart(3, '0'), d: l.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: r.banco, c: s.c, a: s.e ? 2 : 1, g }; });
+      novos.forEach(m => idsNovos.add(m.id));
       const ligados = x.ligadas.map(({ linha, mov }) => ({ ...mov, od: linha.d, o: linha.n, b: r.banco }));
       const todos = [...novos, ...ligados], ids = new Set(todos.map(m => m.id));
       const proprias = new Set(L.acharProprias([...movs.filter(m => !ids.has(m.id)), ...todos]));
@@ -102,15 +104,15 @@ async function importar(ficheiros) {
       const ult = linhas.reduce((a, l) => l.d > a ? l.d : a, ''); if (ult.slice(0, 7) > novosMes) novosMes = ult.slice(0, 7);
       res.push({ b: r.banco, novos: novos.length, rep: x.repetidas.length, lig: ligados.length, sem: novos.filter(m => porId.get(m.id).c === L.SEM).length });
     }
-    if (novosMes) { mes = novosMes; desenhar(); }
+    if (novosMes) { mes = novosMes; filtro.p = 'mes'; filtro.c = filtro.t = ''; desenhar(); }
     const s = k => res.reduce((a, r) => a + r[k], 0), partes = [];
     if (res.length) {
       partes.push(`${plural(s('novos'), 'movimento introduzido', 'movimentos introduzidos')} (${[...new Set(res.map(r => r.b))].join(', ')}).`);
       if (s('rep')) partes.push(`${plural(s('rep'), 'já existia', 'já existiam')}.`);
       if (s('lig')) partes.push(`${plural(s('lig'), 'foi associado a um que escreveste', 'foram associados a movimentos que escreveste')} à mão.`);
-      if (s('sem')) partes.push(`${s('sem')} por categorizar.`);
     }
-    avisar([...partes, ...erros].join(' '), volta.length ? volta : null, !!ultimoRel);
+    const txt = [...partes, ...erros].join(' '), mostrar = () => avisar(txt, volta.length ? volta : null, !!ultimoRel);
+    if (!perguntar(m => idsNovos.has(m.id), txt, mostrar)) mostrar();
   } catch { avisar('Não consegui guardar os movimentos. Tenta outra vez: os que já entraram não se repetem.', volta.length ? volta : null); }
   finally { aImportar = false; $('ficheiros').value = ''; }
 }
@@ -139,7 +141,7 @@ addEventListener('dragover', e => { if (temFich(e)) e.preventDefault(); });
 addEventListener('drop', e => { if (!temFich(e)) return; e.preventDefault(); arrasto = 0; $('largar').hidden = true; importar(e.dataTransfer.files); });
 
 // ---------- Ecrãs ----------
-const opcoes = (t, sel) => [L.ESPECIAIS[0], ...cats.filter(c => c.t === t && (!c.o || c.id === sel)), L.ESPECIAIS[1]].map(c => `<option value="${esc(c.id)}"${c.id === sel ? ' selected' : ''}>${esc(c.nome)}</option>`).join('');
+const opcoes = (t, sel, semVazia) => [...(semVazia ? [] : [L.ESPECIAIS[0]]), ...cats.filter(c => c.t === t && (!c.o || c.id === sel)), L.ESPECIAIS[1]].map(c => `<option value="${esc(c.id)}"${c.id === sel ? ' selected' : ''}>${esc(c.nome)}</option>`).join('');
 const doMes = ym => movs.filter(m => m.d.startsWith(ym));
 const navMes = () => `<div class="mes"><button type="button" data-mes="-1" aria-label="Mês anterior">‹</button><b>${esc(nomeMes(mes))}</b><button type="button" data-mes="1" aria-label="Mês seguinte">›</button></div>`;
 function barra(c, v, max) {
@@ -148,43 +150,111 @@ function barra(c, v, max) {
     <span class="trilho${passou ? ' passou' : ''}"><i style="width:${v / max * 100}%"></i>${lim ? `<b style="left:calc(${lim / max * 100}% - 2px)"></b>` : ''}</span>
     ${lim ? `<small class="${passou ? 'mau' : ''}">${passou ? `${eur(v - lim)} acima do limite de ${eur(lim)}` : `Restam ${eur(lim - v)} de ${eur(lim)}`}</small>` : ''}</button>`;
 }
-function grafico() {
-  const ms = [-5, -4, -3, -2, -1, 0].map(n => L.somaMes(mes, n)), ts = ms.map(m => L.totais(doMes(m))), max = Math.max(1, ...ts.flatMap(t => [t.rec, t.des]));
-  return `<section class="inteira"><div class="cab"><h2>Receitas e despesas em seis meses</h2><div class="leg"><span><i></i>Receitas</span><span><i></i>Despesas</span></div></div>
-    <div class="graf">${ms.map((m, i) => `<button type="button" class="col" data-ir="${m}" aria-pressed="${m === mes}" aria-label="${esc(nomeMes(m))}: receitas ${eur(ts[i].rec)}, despesas ${eur(ts[i].des)}"><i style="height:${ts[i].rec / max * 88}%"></i><i style="height:${ts[i].des / max * 88}%"></i><span class="dica">${esc(nomeMes(m))}<br>Receitas ${eur(ts[i].rec)}<br>Despesas ${eur(ts[i].des)}</span></button>`).join('')}</div>
-    <div class="eixo" aria-hidden="true">${ms.map(m => `<span>${esc(dataF(m + '-01', { month: 'short' }).replace('.', ''))}</span>`).join('')}</div>
-    <details><summary>Ver em tabela</summary><div class="scroll"><table><thead><tr><th>Mês</th><th class="n">Receitas</th><th class="n">Despesas</th></tr></thead><tbody>${ms.map((m, i) => `<tr><td>${esc(nomeMes(m))}</td><td class="n">${eur(ts[i].rec)}</td><td class="n">${eur(ts[i].des)}</td></tr>`).join('')}</tbody></table></div></details></section>`;
+// ---------- Período e filtros, iguais no Resumo e nos Movimentos ----------
+function periodo() {
+  const ano = mes.slice(0, 4);
+  if (filtro.p === 'ano') return { de: ano + '-01-01', ate: ano + '-12-31', nome: 'em ' + ano };
+  if (filtro.p === 'int') return { de: filtro.de, ate: filtro.ate, nome: `de ${dataCurta(filtro.de)} a ${dataCurta(filtro.ate)}` };
+  if (filtro.p === 'tudo') return { de: movs.at(-1)?.d || mes + '-01', ate: movs[0]?.d || mes + '-28', nome: 'desde sempre' };
+  return { de: mes + '-01', ate: mes + '-31', nome: 'em ' + nomeMes(mes) };
 }
+const passa = m => (!filtro.c || m.c === filtro.c) && (!filtro.t || m.t === filtro.t);
+const noPeriodo = (p = periodo()) => movs.filter(m => m.d >= p.de && m.d <= p.ate && passa(m));
+const somar = ms => L.totais(ms, filtro.c === L.PROPRIAS);
+const op = (v, txt, sel) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(txt)}</option>`;
+function barraFiltros() {
+  const ano = mes.slice(0, 4), a0 = Math.min(+ano, +(movs.at(-1)?.d.slice(0, 4) || ano)), a1 = Math.max(+ano, +(movs[0]?.d.slice(0, 4) || ano), new Date().getFullYear());
+  const anos = Array.from({ length: a1 - a0 + 1 }, (_, i) => String(a1 - i)), setas = filtro.p === 'mes' || filtro.p === 'ano', s = filtro.p === 'ano' ? 12 : 1, oq = s > 1 ? 'Ano' : 'Mês';
+  return `<div class="filtrar"><select id="fp" aria-label="Período">${op('mes', 'Um mês', filtro.p)}${op('ano', 'Um ano', filtro.p)}${op('int', 'Entre duas datas', filtro.p)}${op('tudo', 'Tudo', filtro.p)}</select>
+    ${setas ? `<span class="passo"><button type="button" data-mes="${-s}" aria-label="${oq} anterior">‹</button>${s === 1 ? `<select id="fm" aria-label="Mês">${Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(m => op(m, dataF(`2026-${m}-01`, { month: 'long' }), mes.slice(5))).join('')}</select>` : ''}<select id="fa" aria-label="Ano">${anos.map(x => op(x, x, ano)).join('')}</select><button type="button" data-mes="${s}" aria-label="${oq} seguinte">›</button></span>` : ''}
+    ${filtro.p === 'int' ? `<span class="passo"><label>De <input type="date" id="fde" value="${filtro.de}"></label><label>a <input type="date" id="fate" value="${filtro.ate}"></label></span>` : ''}
+    <select id="ft" aria-label="Entradas ou saídas">${op('', 'Entradas e saídas', filtro.t)}${op('r', 'Só entradas', filtro.t)}${op('d', 'Só saídas', filtro.t)}</select>
+    <select id="fc" aria-label="Categoria">${op('', 'Todas as categorias', filtro.c)}${op(L.SEM, nomeCat(L.SEM), filtro.c)}${op(L.PROPRIAS, nomeCat(L.PROPRIAS), filtro.c)}${[['d', 'Despesas'], ['r', 'Receitas']].filter(([t]) => !filtro.t || t === filtro.t).map(([t, n]) => `<optgroup label="${n}">${cats.filter(c => c.t === t).map(c => op(c.id, c.nome, filtro.c)).join('')}</optgroup>`).join('')}</select>
+    ${filtro.c || filtro.t ? '<button type="button" class="link" data-limpar>Limpar filtros</button>' : ''}</div>`;
+}
+function mudarFiltro(id, v) {
+  if (id === 'fp') { if (v === 'int' && !filtro.de) { const p = periodo(), f = new Date(+mes.slice(0, 4), +mes.slice(5), 0); filtro.de = L.somaMes(mes, -2) + '-01'; filtro.ate = filtro.p === 'mes' ? L.iso(f) : p.ate; } filtro.p = v; }
+  else if (id === 'fm') mes = mes.slice(0, 5) + v; else if (id === 'fa') mes = v + mes.slice(4);
+  else if (id === 'ft') { filtro.t = v; const c = cats.find(x => x.id === filtro.c); if (c && v && c.t !== v) filtro.c = ''; } else if (id === 'fc') filtro.c = v;
+  else if (id === 'fde' || id === 'fate') { if (!L.valida(v)) return; filtro[id.slice(1)] = v; if (filtro.de > filtro.ate) filtro[id === 'fde' ? 'ate' : 'de'] = v; }
+  else return; mostrar = 200; desenhar();
+}
+
+function grafico(p) {
+  // Um mês sozinho não mostra evolução: aparecem os seis meses até ele
+  const de = filtro.p === 'mes' ? L.somaMes(mes, -5) + '-01' : p.de, ms = L.intervalos(de, p.ate), dados = movs.filter(m => m.d >= de && m.d <= p.ate && passa(m));
+  const ts = ms.map(m => somar(dados.filter(x => x.d.startsWith(m)))), max = Math.max(1, ...ts.flatMap(t => [t.rec, t.des])), anual = ms[0].length === 4, nome = m => anual ? m : nomeMes(m);
+  const ser = [['r', 'Receitas', 'rec'], ['d', 'Despesas', 'des']].filter(([t]) => !filtro.t || t === filtro.t);
+  const titulo = (ser.length > 1 ? 'Entradas e saídas' : ser[0][0] === 'r' ? 'Entradas' : 'Saídas') + (anual ? ' por ano' : ' por mês') + (filtro.p === 'mes' ? ', seis meses' : '');
+  return `<section class="inteira"><div class="cab"><h2>${titulo}</h2>${ser.length > 1 ? '<div class="leg"><span><i></i>Receitas</span><span><i class="des"></i>Despesas</span></div>' : ''}</div>
+    <div class="graf">${ms.map((m, i) => `<button type="button" class="col" data-ir="${m}" aria-pressed="${filtro.p === 'mes' && m === mes}" aria-label="${esc(nome(m))}: ${ser.map(([, n, k]) => `${n.toLowerCase()} ${eur(ts[i][k])}`).join(', ')}">${ser.map(([t, , k]) => `<i class="${t === 'd' ? 'des' : ''}" style="height:${ts[i][k] / max * 88}%"></i>`).join('')}<span class="dica">${esc(nome(m))}${ser.map(([, n, k]) => `<br>${n} ${eur(ts[i][k])}`).join('')}</span></button>`).join('')}</div>
+    <div class="eixo" aria-hidden="true">${ms.map((m, i) => `<span>${anual ? m : ms.length > 12 && i % 3 ? '' : esc(dataF(m + '-01', { month: 'short' }).replace('.', '')) + (ms.length > 6 && filtro.p !== 'ano' && (i === 0 || m.endsWith('-01')) ? ' ' + m.slice(2, 4) : '')}</span>`).join('')}</div>
+    <details><summary>Ver em tabela</summary><div class="scroll"><table><thead><tr><th>${anual ? 'Ano' : 'Mês'}</th>${ser.map(x => `<th class="n">${x[1]}</th>`).join('')}</tr></thead><tbody>${ms.map((m, i) => `<tr><td>${esc(nome(m))}</td>${ser.map(x => `<td class="n">${eur(ts[i][x[2]])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details></section>`;
+}
+// Linha do que se foi juntando (ou gastando) ao longo do período
+let linhaDados = null;
+function prepararLinha(p, ms) {
+  const sin = filtro.t ? m => m.v : m => m.t === 'r' ? m.v : -m.v, pts = L.acumulado(ms.filter(m => m.c !== L.PROPRIAS || filtro.c === L.PROPRIAS), sin);
+  const fimMes = filtro.p === 'mes' ? L.iso(new Date(+mes.slice(0, 4), +mes.slice(5), 0)) : p.ate;
+  linhaDados = pts.length > 1 ? { pts, de: L.diaNum(p.de), ate: L.diaNum(fimMes) } : null;
+  return linhaDados ? `<section class="inteira"><h2>${filtro.t === 'd' ? 'Saídas acumuladas, dia a dia' : filtro.t === 'r' ? 'Entradas acumuladas, dia a dia' : 'Entradas menos saídas, dia a dia'}</h2><div class="linha"><svg id="svg" role="img" aria-label="Valor acumulado no fim do período: ${eur(pts.at(-1).v)}"></svg><span class="dica" id="dica" hidden></span></div></section>` : '';
+}
+function desenharLinha() {
+  const svg = $('svg'); if (!svg || !linhaDados) return;
+  const { pts, de, ate } = linhaDados, W = svg.clientWidth, H = 220, e = 76, d = 12, c = 12, b = 26, vs = pts.map(p => p.v), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs);
+  const bruto = (hi - lo || 1) / 4, pot = 10 ** Math.floor(Math.log10(bruto)), passo = [1, 2, 5, 10].map(x => x * pot).find(x => x >= bruto), y0 = Math.floor(lo / passo) * passo, y1 = Math.ceil(hi / passo) * passo || passo;
+  const x = n => e + (n - de) / Math.max(1, ate - de) * (W - e - d), y = v => c + (y1 - v) / (y1 - y0) * (H - c - b); let s = '';
+  for (let v = y0; v <= y1 + passo / 2; v += passo) s += `<line x1="${e}" x2="${W - d}" y1="${y(v)}" y2="${y(v)}" stroke="var(${Math.abs(v) < passo / 2 ? '--sub' : '--linha'})"/><text x="${e - 8}" y="${y(v) + 4}" text-anchor="end">${esc(Math.round(v / 100).toLocaleString('pt-PT', { useGrouping: 'always' }))} €</text>`;
+  const data = n => new Date(n * 864e5).toISOString().slice(0, 10), curta = n => dataF(data(n), ate - de > 400 ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
+  s += `<text x="${e}" y="${H - 6}">${esc(curta(de))}</text><text x="${W - d}" y="${H - 6}" text-anchor="end">${esc(curta(ate))}</text>`;
+  let cam = `M${x(de)} ${y(0)}`; for (const p of pts) cam += `H${x(L.diaNum(p.d))}V${y(p.v)}`;
+  const u = pts.at(-1), cor = filtro.t === 'd' ? '--des' : '--rec';
+  s += `<path d="${cam}" fill="none" stroke="var(${cor})" stroke-width="2" stroke-linejoin="round"/><line id="mira" y1="${c}" y2="${H - b}" stroke="var(--sub)" visibility="hidden"/><circle id="ponto" r="5" cx="${x(L.diaNum(u.d))}" cy="${y(u.v)}" fill="var(${cor})" stroke="var(--bg)" stroke-width="2"/>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = s;
+  const por = p => { $('ponto').setAttribute('cx', x(L.diaNum(p.d))); $('ponto').setAttribute('cy', y(p.v)); };
+  svg.onpointermove = ev => {
+    const px = ev.clientX - svg.getBoundingClientRect().left, p = pts.reduce((a, q) => Math.abs(x(L.diaNum(q.d)) - px) < Math.abs(x(L.diaNum(a.d)) - px) ? q : a), cx = x(L.diaNum(p.d)), m = $('mira');
+    por(p); m.setAttribute('x1', cx); m.setAttribute('x2', cx); m.setAttribute('visibility', 'visible');
+    const t = $('dica'); t.hidden = false; t.textContent = `${dataCurta(p.d)}: ${eur(p.v)}`; t.style.left = Math.max(0, Math.min(W - t.offsetWidth, cx - t.offsetWidth / 2)) + 'px';
+  };
+  svg.onpointerleave = () => { por(u); $('mira').setAttribute('visibility', 'hidden'); $('dica').hidden = true; };
+}
+const obsLinha = new ResizeObserver(desenharLinha);
+
 function resumo() {
-  const ms = doMes(mes), t = L.totais(ms), saldo = t.rec - t.des, sem = ms.filter(m => m.c === L.SEM).length, vazio = !movs.length;
-  const gastos = [...cats, L.ESPECIAIS[0]].map(c => [c, t.cats[c.id] || 0]).filter(([c, v]) => v || (c.l && !c.o && c.t === 'd')).sort((a, b) => b[1] - a[1]);
-  const max = Math.max(1, ...gastos.flatMap(([c, v]) => [v, c.o ? 0 : c.l || 0])), bancos = {};
-  for (const i of imports) if (i.s != null && (!bancos[i.b] || i.sd > bancos[i.b].sd)) bancos[i.b] = i;
+  const p = periodo(), ms = noPeriodo(p), t = somar(ms), vazio = !movs.length, umMes = filtro.p === 'mes';
+  const sem = ms.filter(m => m.c === L.SEM).length, total = filtro.t === 'd' ? t.des : filtro.t === 'r' ? t.rec : t.rec - t.des;
+  const nMeses = L.intervalos(p.de, p.ate), nm = nMeses[0].length === 7 ? nMeses.length : 0;
+  const titulo = filtro.c ? `${nomeCat(filtro.c)} ${p.nome}` : filtro.t === 'd' ? `Saídas ${p.nome}` : filtro.t === 'r' ? `Entradas ${p.nome}` : `${total >= 0 ? 'Sobrou' : 'Gastaste a mais'} ${p.nome}`;
+  const lista = (soma, tipo) => [...cats.filter(c => c.t === tipo), L.ESPECIAIS[0], ...(filtro.c === L.PROPRIAS ? [L.ESPECIAIS[1]] : [])].map(c => [umMes && tipo === 'd' ? c : { ...c, l: 0 }, soma[c.id] || 0]).filter(([c, v]) => v || (c.l && !c.o && !filtro.c)).sort((a, b) => b[1] - a[1]);
+  const bloco = (nome, l, nada) => { const max = Math.max(1, ...l.flatMap(([c, v]) => [v, c.o ? 0 : c.l || 0])); return `<section><h2>${nome}</h2><div>${l.map(([c, v]) => barra(c, v, max)).join('') || `<p class="nota">${nada}</p>`}</div></section>`; };
+  const bancos = {}; for (const i of imports) if (i.s != null && (!bancos[i.b] || i.sd > bancos[i.b].sd)) bancos[i.b] = i;
   const lb = Object.values(bancos);
-  return `<div class="faixa"><div class="larg">${vazio ? '' : navMes()}<div class="heroi"><div>
-      ${vazio ? `<h1 style="font-size:clamp(32px,5vw,52px)">Junta os teus extratos e vê para onde vai o dinheiro</h1><p style="margin-top:14px">Os movimentos entram sozinhos, já com categoria. Se repetires um extrato, nada fica em duplicado.</p>`
-      : `<h1>${saldo >= 0 ? 'Sobrou este mês' : 'Gastaste a mais este mês'}</h1><p class="total">${eur(Math.abs(saldo))}</p><div class="dois-val"><span>Receitas<b>${eur(t.rec)}</b></span><span>Despesas<b>${eur(t.des)}</b></span></div>`}</div>
+  return `<div class="faixa"><div class="larg">${vazio ? '' : barraFiltros()}<div class="heroi"><div>
+      ${vazio ? `<h1 style="font-size:clamp(32px,5vw,52px)">Junta os teus extratos e vê para onde vai o dinheiro</h1><p style="margin-top:14px">Os movimentos entram sozinhos. Quando a app não reconhece um, pergunta-te o que é e fica a saber para a próxima.</p>`
+      : `<h1>${esc(titulo)}</h1><p class="total">${eur(Math.abs(total))}</p><div class="dois-val">${filtro.t !== 'd' ? `<span>Receitas<b>${eur(t.rec)}</b></span>` : ''}${filtro.t !== 'r' ? `<span>Despesas<b>${eur(t.des)}</b></span>` : ''}${nm > 1 ? `<span>${filtro.t === 'r' ? 'Receita' : 'Despesa'} média por mês<b>${eur(Math.round((filtro.t === 'r' ? t.rec : t.des) / nm))}</b></span>` : ''}</div>`}</div>
       <div class="importar"><button type="button" data-importar>Inserir extratos em PDF</button><p>CGD, Banco Montepio e Millennium bcp. Podes escolher vários de uma vez. Os ficheiros são lidos neste computador e não saem daqui.</p>
       <button type="button" class="link" data-novo>Escrever um movimento à mão</button>${vazio && armazem?.modo !== 'exemplo' ? '<button type="button" class="link" data-exemplo>Experimentar com dados de exemplo</button>' : ''}</div></div></div></div>
-    ${vazio ? '' : `<div class="larg corpo">${sem ? `<div class="chamada inteira"><span>${plural(sem, 'movimento por categorizar', 'movimentos por categorizar')} neste mês.</span><button type="button" class="forte" data-cat="${L.SEM}">Categorizar</button></div>` : ''}
-      <section><h2>Para onde foi o dinheiro</h2><div>${gastos.map(([c, v]) => barra(c, v, max)).join('') || '<p class="nota">Sem despesas neste mês.</p>'}</div></section>
-      <section><div class="cab"><h2>Últimos movimentos</h2><a href="#movimentos" style="color:inherit">Ver todos</a></div><div>${ms.slice(0, 7).map(m => linhaMov(m, true)).join('') || '<p class="nota">Sem movimentos neste mês.</p>'}</div></section>
-      ${grafico()}${lb.length ? `<section class="inteira"><h2>Saldo no último extrato de cada banco</h2><div class="bancos">${lb.map(i => `<span>${esc(i.b)}<b>${eur(i.s)}</b><span class="nota">em ${esc(dataCurta(i.sd))}</span></span>`).join('')}</div></section>` : ''}</div>`}`;
+    ${vazio ? '' : `<div class="larg corpo">${sem ? `<div class="chamada inteira"><span>${plural(sem, 'movimento que a app não reconhece', 'movimentos que a app não reconhece')}.</span><button type="button" class="forte" data-perguntar>Responder</button></div>` : ''}
+      ${grafico(p)}${prepararLinha(p, ms)}
+      ${filtro.t !== 'r' ? bloco('Para onde foi o dinheiro', lista(t.cats, 'd'), 'Sem saídas com estes filtros.') : ''}${filtro.t !== 'd' ? bloco('De onde veio o dinheiro', lista(t.catsR, 'r'), 'Sem entradas com estes filtros.') : ''}
+      <section${filtro.t ? '' : ' class="inteira"'}><div class="cab"><h2>Últimos movimentos</h2><a href="#movimentos" style="color:inherit">Ver todos</a></div><div>${ms.slice(0, 7).map(m => linhaMov(m, true)).join('') || '<p class="nota">Sem movimentos com estes filtros.</p>'}</div></section>
+      ${lb.length ? `<section class="inteira"><h2>Saldo no último extrato de cada banco</h2><div class="bancos">${lb.map(i => `<span>${esc(i.b)}<b>${eur(i.s)}</b><span class="nota">em ${esc(dataCurta(i.sd))}</span></span>`).join('')}</div></section>` : ''}</div>`}`;
 }
 const linhaMov = (m, comData) => `<div class="mov"><button type="button" data-mov="${esc(m.id)}"><span class="d">${esc(m.n)}</span><span class="val">${m.t === 'r' ? '+' : '−'}${eur(m.v)}</span><small>${[comData && dataF(m.d, { day: 'numeric', month: 'short' }), nomeCat(m.c), m.b].filter(Boolean).map(esc).join(' · ')}</small></button>
   ${!comData && m.c === L.SEM ? `<select id="s-${esc(m.id)}" data-escolher="${esc(m.id)}" aria-label="Categoria de ${esc(m.n)}">${opcoes(m.t, m.c)}</select>` : ''}</div>`;
 function movimentos() {
-  return `<div class="faixa"><div class="larg">${navMes()}</div></div><div class="larg corpo"><section class="inteira">
+  return `<div class="faixa"><div class="larg">${barraFiltros()}</div></div><div class="larg corpo"><section class="inteira">
     <div class="cab"><h2>Movimentos</h2><div class="acoes"><button type="button" data-novo>Novo movimento</button><button type="button" class="forte" data-importar>Inserir extratos</button></div></div>
-    <div class="filtros"><input id="q" type="search" placeholder="Procurar em todos os meses" aria-label="Procurar" value="${esc(filtro.q)}"><select id="fc" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option>${[...L.ESPECIAIS, ...cats].map(c => `<option value="${esc(c.id)}"${c.id === filtro.c ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
+    <div class="filtros"><input id="q" type="search" placeholder="Procurar em todas as datas" aria-label="Procurar" value="${esc(filtro.q)}"></div>
     <div id="lista">${lista()}</div></section></div>`;
 }
 let mostrar = 200;
 function lista() {
   const q = L.norm(filtro.q.trim());
-  const v = (q ? movs : doMes(mes)).filter(m => (!filtro.c || m.c === filtro.c) && (!q || L.norm(`${m.n} ${m.o} ${m.b} ${nomeCat(m.c)} ${campoEur(m.v)}`).includes(q)));
+  const v = (q ? movs.filter(passa) : noPeriodo()).filter(m => (!q || L.norm(`${m.n} ${m.o} ${m.b} ${nomeCat(m.c)} ${campoEur(m.v)}`).includes(q)));
   if (!v.length) return `<p class="nota">${movs.length ? 'Nenhum movimento encontrado.' : 'Ainda não há movimentos. Insere um extrato para começar.'}</p>`;
-  const t = L.totais(v); let dia = '';
+  const t = somar(v); let dia = '';
   return `<p class="nota">${plural(v.length, 'movimento', 'movimentos')}: receitas ${eur(t.rec)}, despesas ${eur(t.des)}</p>` + v.slice(0, mostrar).map(m => (m.d !== dia ? `<p class="dia">${esc(dataF(dia = m.d, { weekday: 'long', day: 'numeric', month: 'long', ...(q ? { year: 'numeric' } : {}) }))}</p>` : '') + linhaMov(m)).join('') + (v.length > mostrar ? '<button type="button" class="link" data-mais>Mostrar mais</button>' : '');
 }
 function categorias() {
@@ -195,13 +265,24 @@ function categorias() {
     <section class="inteira"><h2>Os teus dados</h2><p class="nota">${armazem?.modo === 'exemplo' ? 'Dados de exemplo. Nada fica guardado.' : 'Guardados só neste computador. A app não usa a internet. Faz uma cópia de segurança de vez em quando: se o disco avariar, não há outra.'}</p>
     <div class="acoes"><button type="button" data-exportar="csv">Exportar para Excel (CSV)</button><button type="button" data-exportar="json">Fazer cópia de segurança</button><button type="button" data-repor>Repor uma cópia</button>${globalThis.disco ? '<button type="button" data-pasta>Abrir a pasta dos dados</button>' : ''}</div></section></div>`;
 }
-const ecras = { resumo, movimentos, categorias }, ecra = () => ecras[location.hash.slice(1)] ? location.hash.slice(1) : 'resumo';
+function biblioteca() {
+  return `<div class="faixa"><div class="larg"><h1 style="font-size:28px;padding-top:12px">Biblioteca</h1><p style="margin-top:8px">O texto que vem do banco e a descrição e categoria que escolheste para ele. A app usa-as sozinha nos próximos extratos.</p></div></div>
+    <div class="larg corpo"><section class="inteira"><div class="cab"><h2>${plural(dic.length, 'associação', 'associações')}</h2><button type="button" class="forte" data-novadic>Nova associação</button></div>
+    ${dic.length ? `<div class="filtros"><input id="qd" type="search" placeholder="Procurar" aria-label="Procurar na biblioteca" value="${esc(filtro.d)}"></div><div id="listadic">${listaDic()}</div>` : '<p class="nota">Ainda está vazia. Quando um extrato trouxer um movimento desconhecido, a app pergunta-te o que é e guarda aqui a resposta.</p>'}</section></div>`;
+}
+function listaDic() {
+  const q = L.norm(filtro.d.trim()), v = dic.filter(e => !q || L.norm(`${e.n} ${e.o} ${e.k} ${nomeCat(e.c)}`).includes(q));
+  return v.map(e => `<div class="mov"><button type="button" data-dic="${esc(e.id)}"><span class="d">${esc(e.n || e.o)}</span><span class="val">${esc(nomeCat(e.c))}</span><small>${e.x ? 'Contém: ' : ''}${esc(e.k)} · ${e.t === 'r' ? 'Receita' : 'Despesa'}</small></button></div>`).join('') || '<p class="nota">Nada encontrado.</p>';
+}
+const ecras = { resumo, movimentos, categorias, biblioteca }, ecra = () => ecras[location.hash.slice(1)] ? location.hash.slice(1) : 'resumo';
 function desenhar() {
   const e = ecra();
   document.querySelectorAll('nav a').forEach(a => a.hash === '#' + e ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (!pronto && !movs.length) { main.innerHTML = `<div class="larg vazio"><p>${esc(problema || 'A abrir os teus dados…')}</p>${problema && globalThis.disco ? '<p style="margin-top:16px"><button type="button" data-pasta>Abrir a pasta dos dados</button></p>' : ''}</div>`; return; }
-  const foco = document.activeElement, fid = foco?.id, sel = fid === 'q' ? foco.selectionStart : null;
+  obsLinha.disconnect();
+  const foco = document.activeElement, fid = foco?.id, sel = fid === 'q' || fid === 'qd' ? foco.selectionStart : null;
   main.innerHTML = (armazem?.modo === 'exemplo' ? '<div class="faixa-exemplo"><div class="larg"><span>Dados inventados. Nada do que fizeres aqui fica guardado.</span><button type="button" data-sair>Sair do exemplo</button></div></div>' : '') + ecras[e]();
+  if ($('svg')) obsLinha.observe($('svg'));
   if (fid && main.contains($(fid))) { $(fid).focus(); if (sel != null) $(fid).setSelectionRange(sel, sel); }
 }
 addEventListener('hashchange', () => { mostrar = 200; desenhar(); scrollTo(0, 0); });
@@ -213,34 +294,111 @@ main.addEventListener('click', async e => {
   if ('importar' in d) $('ficheiros').click();
   else if ('novo' in d) abrirMov();
   else if (d.mov) abrirMov(movs.find(m => m.id === d.mov));
-  else if (d.mes) { mes = L.somaMes(mes, +d.mes); mostrar = 200; desenhar(); main.querySelector(`[data-mes="${d.mes}"]`).focus(); }
-  else if (d.ir) { mes = d.ir; desenhar(); main.querySelector(`[data-ir="${d.ir}"]`)?.focus(); }
+  else if (d.mes) { mes = L.somaMes(mes, +d.mes); mostrar = 200; desenhar(); main.querySelector(`[data-mes="${d.mes}"]`)?.focus(); }
+  else if ('limpar' in d) { filtro.c = filtro.t = ''; desenhar(); $('fp').focus(); }
+  else if (d.ir) { if (d.ir.length === 4) { mes = d.ir + mes.slice(4); filtro.p = 'ano'; } else { mes = d.ir; filtro.p = 'mes'; } desenhar(); main.querySelector(`[data-ir="${d.ir}"]`)?.focus(); }
   else if (d.cat) { filtro.c = d.cat; filtro.q = ''; irPara('movimentos'); }
   else if ('mais' in d) { mostrar += 200; $('lista').innerHTML = lista(); }
   else if (d.editcat) abrirCat(cats.find(c => c.id === d.editcat));
   else if ('novacat' in d) abrirCat();
+  else if ('perguntar' in d) { const ids = new Set(noPeriodo().map(m => m.id)); perguntar(m => ids.has(m.id), '', null); }
+  else if (d.dic) abrirDic(dic.find(x => x.id === d.dic));
+  else if ('novadic' in d) abrirDic();
   else if (d.retirar) {
     const i = imports.find(x => x.id === d.retirar), fora = movs.filter(m => m.g === i.id);
     aplicar([...fora.flatMap(m => mudaMov(m, null)), ['imports', 'i', i.id, null]], `Extrato retirado, com ${plural(fora.length, 'movimento', 'movimentos')}.`);
   }
   else if ('exemplo' in d) { mes = null; armazem = globalThis.Armazem.abrirExemplo(globalThis.dadosExemplo(new Date()), receber); desenhar(); }
-  else if ('sair' in d) { filtro.c = filtro.q = ''; iniciar(); }
+  else if ('sair' in d) { Object.assign(filtro, { q: '', c: '', d: '', t: '', p: 'mes', de: '', ate: '' }); iniciar(); }
   else if ('pasta' in d) globalThis.disco.abrirPasta();
   else if ('repor' in d) $('copia').click();
   else if (d.exportar) exportar(d.exportar);
 });
-main.addEventListener('input', e => { if (e.target.id === 'q') { filtro.q = e.target.value; $('lista').innerHTML = lista(); } });
+main.addEventListener('input', e => { if (e.target.id === 'q') { filtro.q = e.target.value; $('lista').innerHTML = lista(); } if (e.target.id === 'qd') { filtro.d = e.target.value; $('listadic').innerHTML = listaDic(); } });
 main.addEventListener('change', e => {
-  if (e.target.id === 'fc') { filtro.c = e.target.value; $('lista').innerHTML = lista(); }
-  const id = e.target.dataset.escolher; if (id) { const m = movs.find(x => x.id === id); guardarMov(m, { ...m, c: e.target.value, a: 0 }); }
+  if (/^f[a-z]+$/.test(e.target.id)) return mudarFiltro(e.target.id, e.target.value);
+  const id = e.target.dataset.escolher; if (id) { const m = movs.find(x => x.id === id); guardarMov(m, { ...m, c: e.target.value, a: 2 }, true); }
 });
-// Escolher a categoria de um movimento aplica-a aos iguais que ainda não foram escolhidos à mão
-function guardarMov(antes, depois) {
+/* Guarda uma associação na biblioteca e aplica-a aos movimentos com o mesmo texto que não foram mudados à mão.
+   Junta tudo a mud e devolve quantos outros movimentos mudaram. */
+function associar(mud, e, fora) {
+  const id = e.id || dic.find(x => x.t === e.t && x.k === e.k)?.id || novoId(), ent = { t: e.t, k: e.k, o: e.o, n: e.n, c: e.c, x: e.x || 0 };
+  mud.push(['dic', 'r', id, ent]);
+  const g = L.criarAdivinho([...dic.filter(x => x.id !== id), { ...ent, id }]); let n = 0;
+  for (const m of movs) if (m.id !== fora && m.a && m.o && m.t === e.t && (m.c !== e.c || (e.n && m.n !== e.n)) && g(m.o, m.t).e === id) {
+    n++; mud.push(...mudaMov(m, { ...m, c: e.c, n: e.n || m.n, a: 2 }));
+  }
+  return n;
+}
+function guardarMov(antes, depois, lembrar) {
   const mud = mudaMov(antes, depois); let n = 0;
-  if (depois.o && depois.c !== L.SEM && antes?.c !== depois.c) for (const m of movs)
-    if (m.id !== depois.id && m.a && m.t === depois.t && m.c !== L.PROPRIAS && m.c !== depois.c && L.chave(m.o) === L.chave(depois.o)) { n++; mud.push(...mudaMov(m, { ...m, c: depois.c })); }
+  const mudou = antes && (antes.c !== depois.c || antes.n !== depois.n || antes.t !== depois.t);
+  if (lembrar && mudou && depois.c !== L.SEM && L.chave(depois.o)) {
+    const ja = dic.find(x => x.t === depois.t && x.k === L.chave(depois.o));
+    n = associar(mud, { ...ja, t: depois.t, k: L.chave(depois.o), o: depois.o, n: depois.n, c: depois.c }, depois.id);
+  }
   return aplicar(mud, antes ? n ? `Guardado, e aplicado também a ${plural(n, 'movimento igual', 'movimentos iguais')}.` : 'Guardado.' : 'Movimento adicionado.');
 }
+
+// ---------- Perguntas sobre movimentos desconhecidos ----------
+let fila = [], respostas = 0, total = 0, aoAcabar = null;
+function perguntar(quais, resumo, fim) {
+  const grupos = new Map();
+  for (const m of movs) if (m.c === L.SEM && quais(m)) { const k = L.chave(m.o) ? m.t + L.chave(m.o) : m.id; grupos.set(k, [...(grupos.get(k) || []), m.id]); }
+  fila = [...grupos.values()]; if (!fila.length) return false;
+  respostas = 0; total = fila.length; aoAcabar = fim; $('aviso').hidden = true; $('p-res').textContent = resumo; mostrarPergunta(); $('dperg').showModal(); $('p-n').focus(); return true;
+}
+function mostrarPergunta() {
+  // Uma resposta anterior pode já ter resolvido este grupo
+  while (fila.length && !fila[0].some(id => movs.find(m => m.id === id)?.c === L.SEM)) fila.shift();
+  if (!fila.length) return $('dperg').close();
+  const ms = movs.filter(m => fila[0].includes(m.id)), m = ms[0], texto = !!L.chave(m.o);
+  $('dperg-t').textContent = total > 1 ? `Que movimento é este? (${total - fila.length + 1} de ${total})` : 'Que movimento é este?';
+  $('p-o').textContent = m.o || m.n; $('p-v').textContent = (m.t === 'r' ? '+' : '−') + eur(m.v);
+  $('p-det').textContent = [m.b, dataCurta(m.d), ms.length > 1 ? `e mais ${ms.length - 1} com o mesmo texto` : ''].filter(Boolean).join(', ');
+  $('p-n').value = m.o ? m.n : ''; $('p-c').innerHTML = `<option value="">Escolhe uma categoria</option>${opcoes(m.t, '', true)}<option value="+">Criar nova categoria…</option>`;
+  $('p-nova').hidden = true; $('p-nc').value = ''; $('p-lemb').hidden = !texto; $('p-l').checked = texto; $('p-erro').textContent = '';
+  if ($('dperg').open) { $('p-n').focus(); $('p-n').select(); }
+}
+$('p-c').onchange = () => { $('p-nova').hidden = $('p-c').value !== '+'; if ($('p-c').value === '+') $('p-nc').focus(); };
+$('p-saltar').onclick = () => { fila.shift(); mostrarPergunta(); };
+$('dperg').onclose = () => { const f = aoAcabar; aoAcabar = null; fila = []; if (respostas) avisar(`${plural(respostas, 'resposta guardada', 'respostas guardadas')}. Podes mudá-las na Biblioteca ou no próprio movimento.`); else f?.(); };
+let aGuardar = false;
+$('fperg').onsubmit = async e => {
+  e.preventDefault(); if (aGuardar) return;
+  const ms = movs.filter(m => fila[0].includes(m.id)), m = ms[0], mud = []; let c = $('p-c').value; const n = $('p-n').value.trim() || m.n;
+  if (!c) { $('p-c').focus(); return $('p-erro').textContent = 'Escolhe uma categoria, ou salta este movimento.'; }
+  if (c === '+') {
+    const nome = $('p-nc').value.trim(); if (!nome) { $('p-nc').focus(); return $('p-erro').textContent = 'Dá um nome à nova categoria.'; }
+    const ja = cats.find(x => x.t === m.t && !x.o && L.norm(x.nome) === L.norm(nome)); c = ja?.id || novoId();
+    if (!ja) mud.push(['cats', 'c', c, { nome, t: m.t, l: 0, o: 0 }]);
+  }
+  const lembrar = L.chave(m.o) && $('p-l').checked;
+  if (lembrar) associar(mud, { t: m.t, k: L.chave(m.o), o: m.o, n, c }); else for (const x of ms) mud.push(...mudaMov(x, { ...x, n, c, a: 0 }));
+  aGuardar = true; const ok = await aplicar(mud); aGuardar = false;
+  if (!ok) return $('p-erro').textContent = 'Não consegui guardar. Tenta outra vez.';
+  respostas++; fila.shift(); mostrarPergunta();
+};
+
+// ---------- Biblioteca ----------
+let dicEd = null;
+const catsDic = sel => $('d-c').innerHTML = `<option value="">Escolhe uma categoria</option>${opcoes($('d-r').checked ? 'r' : 'd', sel, true)}`;
+function abrirDic(e) {
+  if (!armazem) return avisar(problema || 'Os teus dados ainda estão a abrir.');
+  dicEd = e || null; $('ddic-t').textContent = e ? 'Editar associação' : 'Nova associação'; $('d-k').value = e?.k || ''; $('d-n').value = e?.n || ''; $('d-tipo').hidden = !!e;
+  $(e?.t === 'r' ? 'd-r' : 'd-d').checked = true; catsDic(e?.c); $('d-apagar').hidden = !e; $('d-erro').textContent = ''; $('ddic').showModal();
+}
+$('d-d').onchange = $('d-r').onchange = () => catsDic();
+$('fdic').onsubmit = async ev => {
+  ev.preventDefault(); const erro = t => $('d-erro').textContent = t, t = $('d-r').checked ? 'r' : 'd', c = $('d-c').value, igual = dicEd && $('d-k').value.trim() === dicEd.k, k = igual ? dicEd.k : L.chave($('d-k').value);
+  if (!/[A-Z0-9]/.test(k)) { $('d-k').focus(); return erro('Escreve o texto que aparece no extrato.'); }
+  if (!c) { $('d-c').focus(); return erro('Escolhe uma categoria.'); }
+  if (dic.some(x => x.id !== dicEd?.id && x.t === t && x.k === k)) return erro('Já existe uma associação com este texto.');
+  const mud = [], n = associar(mud, { id: dicEd?.id, t, k, o: dicEd?.o || $('d-k').value.trim(), n: $('d-n').value.trim(), c, x: igual ? dicEd.x : 1 });
+  if (await aplicar(mud, `Associação guardada${n ? ` e aplicada a ${plural(n, 'movimento', 'movimentos')}` : ''}.`)) $('ddic').close();
+};
+$('d-apagar').onclick = async () => { if (await aplicar([['dic', 'r', dicEd.id, null]], 'Associação apagada. Os movimentos ficam como estão.')) $('ddic').close(); };
+
 let emEdicao = null;
 const preencherCats = sel => $('f-c').innerHTML = opcoes($('f-r').checked ? 'r' : 'd', sel);
 function abrirMov(m) {
@@ -249,7 +407,7 @@ function abrirMov(m) {
   $('dmov-t').textContent = m ? 'Editar movimento' : 'Novo movimento'; $('f-apagar').hidden = !m; $('f-erro').textContent = '';
   $(m?.t === 'r' ? 'f-r' : 'f-d').checked = true; $('f-v').value = m ? campoEur(m.v) : ''; $('f-n').value = m?.n || '';
   const hoje = L.iso(new Date()); $('f-data').value = m?.d || (hoje.startsWith(mes) ? hoje : mes + '-01');
-  $('f-orig').textContent = m?.b ? `${m.b}: ${m.o}` : ''; preencherCats(m?.c || L.SEM); $('dmov').showModal(); if (!m) $('f-v').focus();
+  $('f-orig').textContent = m?.b ? `${m.b}: ${m.o}` : ''; $('f-lemb').hidden = !m?.o; $('f-l').checked = !!m?.o && m.a !== 0; preencherCats(m?.c || L.SEM); $('dmov').showModal(); if (!m) $('f-v').focus();
 }
 $('f-d').onchange = $('f-r').onchange = () => preencherCats(L.SEM);
 $('fmov').onsubmit = async e => {
@@ -258,9 +416,10 @@ $('fmov').onsubmit = async e => {
   if (!L.valida(d)) { $('f-data').focus(); return erro('Escolhe a data.'); }
   const t = $('f-r').checked ? 'r' : 'd'; let c = $('f-c').value; const n = $('f-n').value.trim();
   let a = emEdicao && emEdicao.c === c ? emEdicao.a : 0;
-  if (!emEdicao && c === L.SEM && n) { c = L.criarAdivinho(movs)(n, t); a = 1; }
+  if (!emEdicao && c === L.SEM && n) { c = L.criarAdivinho(dic)(n, t).c; a = 1; }
   const m = { ...(emEdicao || { id: novoId(), od: d, o: '', b: '', g: '' }), d, t, v, c, a, n: n || (c === L.SEM ? 'Sem descrição' : nomeCat(c)) };
-  const novo = !emEdicao; if (await guardarMov(emEdicao, m)) { $('dmov').close(); if (novo) { mes = d.slice(0, 7); desenhar(); } } else erro('Não consegui guardar. Tenta outra vez.');
+  const novo = !emEdicao; const lembrar = !!m.o && $('f-l').checked; if (emEdicao && (m.c !== emEdicao.c || m.n !== emEdicao.n)) m.a = lembrar ? 2 : 0;
+  if (await guardarMov(emEdicao, m, lembrar)) { $('dmov').close(); if (novo) { mes = d.slice(0, 7); desenhar(); } } else erro('Não consegui guardar. Tenta outra vez.');
 };
 $('f-apagar').onclick = async () => { if (await aplicar(mudaMov(emEdicao, null), 'Movimento apagado.')) $('dmov').close(); };
 let catEd = null;
@@ -292,9 +451,9 @@ $('copia').onchange = async e => {
   try {
     const j = JSON.parse(await f.text()); if (j.app !== 'gestao-financeira' || !j.docs) throw 0;
     for (const [doc, v] of Object.entries(j.docs)) {
-      const campo = /^m\d{4}-\d\d$/.test(doc) ? 'movs' : { cats: 'c', imports: 'i' }[doc]; if (!campo) continue;
+      const campo = /^m\d{4}-\d\d$/.test(doc) ? 'movs' : { cats: 'c', imports: 'i', dic: 'r' }[doc]; if (!campo) continue;
       for (const [id, x] of limpos(v[campo])) {
-        if (!/^[\w-]{1,60}$/.test(id) || (campo === 'movs' && !(L.valida(x.d) && doc === 'm' + x.d.slice(0, 7) && Number.isSafeInteger(x.v) && x.v > 0 && /^[dr]$/.test(x.t)))) throw 0;
+        if (!/^[\w-]{1,60}$/.test(id) || (campo === 'movs' && !(L.valida(x.d) && doc === 'm' + x.d.slice(0, 7) && Number.isSafeInteger(x.v) && x.v > 0 && /^[dr]$/.test(x.t))) || (campo === 'r' && !(typeof x.k === 'string' && x.k && /^[dr]$/.test(x.t)))) throw 0;
         mud.push([doc, campo, id, campo === 'movs' ? campos(x) : x]);
       }
     }

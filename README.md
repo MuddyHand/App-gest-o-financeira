@@ -14,7 +14,7 @@ O instalador não tem assinatura digital paga, por isso o Windows pode avisar qu
 Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de movimentos; do resto do extrato usa apenas o nome do banco e, se as datas não trouxerem o ano, o período. Lê cada linha "data, descrição, valor, saldo" e usa o saldo para confirmar o valor e o sinal. Se tudo bate certo, os movimentos entram logo. Se não, mostra-os para confirmares.
 
 - Repetir um extrato, ou inserir dois com dias em comum, não duplica movimentos.
-- A categoria que escolhes para um comerciante passa a ser usada nos seguintes.
+- Quando entra um movimento que a app não reconhece, pergunta a categoria e a descrição. A resposta fica na **Biblioteca** e é usada nos extratos seguintes.
 - Transferências entre dois dos teus bancos não contam como despesa nem receita.
 - PDFs digitalizados (imagem) não são lidos.
 

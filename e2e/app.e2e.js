@@ -6,7 +6,7 @@ const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'gestao-')), exe = process.e
 const pdf = (n, b) => { const p = path.join(pasta, n); fs.writeFileSync(p, b); return p; };
 async function abrir() {
   const app = await _electron.launch({ executablePath: exe || require('electron'), args: [...(exe ? [] : [path.join(__dirname, '..')]), ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], env: { ...process.env, GESTAO_PASTA: pasta }, timeout: 60000 });
-  const p = await app.firstWindow(); p.setDefaultTimeout(15000);
+  const p = await app.firstWindow(); p.setDefaultTimeout(process.env.CI ? 20000 : 6000);
   p.on('pageerror', e => { console.error(e); process.exitCode = 1; });
   return { app, p, aviso: async re => { await p.waitForFunction(r => { const a = document.querySelector('#aviso'); return !a.hidden && new RegExp(r).test(a.textContent); }, re); return p.textContent('#aviso span'); } };
 }
@@ -16,15 +16,25 @@ async function abrir() {
   await p.waitForSelector('[data-importar]');
   await p.screenshot({ path: path.join(pasta, '0-vazio.png') });
   await p.setInputFiles('#ficheiros', tres);
-  assert.match(await aviso('introduzido'), /^17 movimentos introduzidos.*3 por categorizar/);
+  // Pergunta o que são os movimentos que não reconhece
+  await p.waitForSelector('#dperg[open]'); const titulo = () => p.textContent('#dperg-t');
+  assert.match(await p.textContent('#p-res'), /^17 movimentos introduzidos/); assert.match(await titulo(), /1 de 2/);
+  await p.screenshot({ path: path.join(pasta, '4-pergunta.png') });
+  assert.match(await p.textContent('#p-o'), /TRF DE PESSOA EXEMPLO|ZXPTO/);
+  while (!/ZXPTO/.test(await p.textContent('#p-o'))) await p.click('#p-saltar');
+  await p.click('#fperg .forte'); assert.match(await p.textContent('#p-erro'), /Escolhe/);
+  await p.fill('#p-n', 'Explicações'); await p.selectOption('#p-c', '+'); await p.fill('#p-nc', 'Filhos'); await p.click('#fperg .forte');
+  await p.waitForFunction(() => !/ZXPTO/.test(document.querySelector('#p-o').textContent) || !document.querySelector('#dperg').open);
+  if (await p.locator('#dperg[open]').count()) await p.click('#dperg [data-fechar]');
+  assert.match(await aviso('guardada'), /^1 resposta guardada/);
   assert.match((await p.textContent('.dois-val')).replace(/\s/g, ' '), /Receitas1 501,04 €Despesas1 995,45 €/);
   await p.click('#fecharaviso'); await p.screenshot({ path: path.join(pasta, '1-resumo.png') });
   await p.setInputFiles('#ficheiros', tres);
   assert.match(await aviso('existia'), /^0 movimentos introduzidos.*17 já existiam/);
 
-  await p.click('[data-cat=x]'); await p.waitForSelector('[data-escolher]');
+  await p.click('a[href="#movimentos"]'); await p.selectOption('#fc', 'x'); await p.waitForSelector('[data-escolher]');
   const n = await p.locator('[data-escolher]').count();
-  await p.locator('[data-escolher]').first().selectOption('compras'); await aviso('Guardado');
+  await p.locator('[data-escolher]').first().selectOption('outr'); await aviso('Guardado');
   assert.equal(await p.locator('[data-escolher]').count(), n - 1);
   await p.click('#anular'); await aviso('Anulado'); assert.equal(await p.locator('[data-escolher]').count(), n);
 
@@ -39,7 +49,7 @@ async function abrir() {
 
   // Os formatos online dos três bancos entram sem pedir confirmação
   await p.setInputFiles('#ficheiros', [pdf('o1.pdf', F.cgdOnline()), pdf('o2.pdf', F.montepioRecente()), pdf('o3.pdf', F.bcpOnline())]);
-  assert.match(await aviso('introduzido'), /^10 movimentos introduzidos/);
+  await p.waitForSelector('#dperg[open]'); assert.match(await p.textContent('#p-res'), /^10 movimentos introduzidos/); await p.click('#dperg [data-fechar]'); await aviso('10 movimentos introduzidos');
   await p.click('#anular'); await aviso('Anulado');
 
   // Sem rede: nem a página nem a sessão conseguem chegar à internet
@@ -50,6 +60,23 @@ async function abrir() {
   ({ app, p, aviso } = await abrir());
   await p.click('a[href="#movimentos"]'); await p.waitForSelector('#lista .mov');
   assert.match(await p.textContent('#lista .nota'), /^18 movimentos/);
+  // A biblioteca sobrevive ao fecho, é editável e usa-se sozinha no extrato seguinte
+  await p.click('a[href="#biblioteca"]'); await p.click('[data-dic]'); assert.equal(await p.inputValue('#d-n'), 'Explicações');
+  await p.fill('#d-k', 'ZXPTO'); await p.fill('#d-n', 'Explicações de matemática'); await p.click('#fdic .forte'); await aviso('aplicada a 1 movimento');
+  await p.screenshot({ path: path.join(pasta, '5-biblioteca.png') });
+  await p.setInputFiles('#ficheiros', [pdf('jan.pdf', F.cgd({ inicial: 100000, movs: [['2026-11-20', 'COMPRA 777 ZXPTO PORTO', -500]] }))]);
+  assert.match(await aviso('introduzido'), /^1 movimento introduzido/);
+  await p.click('a[href="#movimentos"]'); await p.waitForSelector('#lista .mov'); assert.match(await p.textContent('#lista .mov'), /Explicações de matemática.*Filhos/s);
+
+  // Página principal: período e filtros mudam os totais e os gráficos
+  await p.click('a[href="#resumo"]'); const val = async () => (await p.textContent('.total')).replace(/\s/g, ' '), nCol = () => p.locator('.col').count();
+  await p.selectOption('#fp', 'ano'); assert.equal(await nCol(), 12); await p.waitForSelector('#svg path');
+  await p.screenshot({ path: path.join(pasta, '6-ano.png'), fullPage: true });
+  await p.selectOption('#fp', 'tudo'); assert.equal(await nCol(), 2);
+  await p.selectOption('#ft', 'r'); assert.equal(await val(), '1 501,04 €');
+  await p.selectOption('#fp', 'int'); await p.fill('#fde', '2026-12-28'); await p.fill('#fate', '2026-12-31'); assert.equal(await val(), '41,04 €');
+  await p.selectOption('#ft', 'd'); await p.selectOption('#fc', 'super'); await p.selectOption('#fp', 'mes'); await p.selectOption('#fm', '12'); await p.selectOption('#fa', '2026'); assert.equal(await val(), '97,97 €');
+  await p.click('[data-limpar]'); await p.hover('#svg'); assert.match(await p.textContent('#dica'), /2026/);
   await p.click('a[href="#categorias"]'); await p.locator('[data-retirar]').last().click(); await aviso('retirado, com 8');
   await p.click('[data-editcat=super]'); await p.fill('#c-l', '20'); await p.click('#fcat .forte'); await aviso('Categoria guardada');
   await p.click('a[href="#resumo"]'); await p.waitForSelector('.barra .mau');
