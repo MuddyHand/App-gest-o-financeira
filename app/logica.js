@@ -134,7 +134,7 @@
   /* Extrato do cartão face ao pagamento que saiu da conta. Conforme o banco, as compras vêm com ou sem sinal: fica o sentido em
      que o total bate certo ou, sem isso, o que tem mais compras. O pagamento do mês anterior não é compra, e um movimento que já
      está noutro pagamento (ja) não entra duas vezes: ficam por incluir. Devolve as linhas com fica: true ou false. */
-  const PAGAMENTO = /\bPAG(AMENTO|TO)?S?\b.*(CARTAO|CONTA|EXTRATO|ANTERIOR|RECEBID|DEBITO DIRETO|DEBITO DIRECTO)|^PAGAMENTOS?$|PAGAMENTO EFETUADO|COBRANCA (AUTOMATICA|DO EXTRATO)|LIQUIDACAO (DO )?(CARTAO|EXTRATO|SALDO)/;
+  const PAGAMENTO = /\bPAG(AMENTO|TO)?S?\b.*(CARTAO|CONTA|EXTRATO|ANTERIOR|RECEBID|DEBITO DIRETO|DEBITO DIRECTO)|^PAG(AMENTOS?|TO|AM)?\b(?!.*(REEMBOLSO|DEVOLUC))|PAGAMENTO EFETUADO|COBRANCA (AUTOMATICA|DO EXTRATO)|LIQUIDACAO (DO )?(CARTAO|EXTRATO|SALDO)/;
   const somaCartao = ls => ls.reduce((a, l) => a + (l.fica ? l.t === 'd' ? l.v : -l.v : 0), 0);
   function prepararCartao(linhas, valorPago, ja = []) {
     const usados = new Map(); for (const m of ja) { const k = m.od + m.t + m.v + chave(m.o); usados.set(k, (usados.get(k) || 0) + 1); }
@@ -142,7 +142,9 @@
       const t = troca ? l.t === 'd' ? 'r' : 'd' : l.t, k = l.d + t + l.v + chave(l.n), rep = (u.get(k) || 0) > 0; if (rep) u.set(k, u.get(k) - 1);
       return { ...l, t, rep, fica: !rep && !(t === 'r' && PAGAMENTO.test(norm(l.n))) };
     }); };
-    const a = tenta(false), b = tenta(true), n = x => x.filter(l => l.t === 'd').length;
+    // Se sobrar um só crédito que explique a diferença, é esse o pagamento do mês anterior, com outro nome
+    const a = tenta(false), b = tenta(true); for (const x of [a, b]) { const dif = valorPago - somaCartao(x), c = x.filter(l => l.fica && l.t === 'r' && l.v === dif); if (c.length === 1) c[0].fica = false; }
+    const n = x => x.filter(l => l.t === 'd').length;
     return somaCartao(a) === valorPago ? a : somaCartao(b) === valorPago ? b : n(b) > n(a) ? b : a;
   }
 

@@ -254,3 +254,13 @@ test('pagamento do cartão: sentido dos sinais, pagamento anterior, repetidos, t
   eq(L.totais([pai, filho]).des, 3050); eq(P.porMes([pai, filho])['2026-08'].des, 3050); eq(P.saldos([{ b: 'CGD', s: 10000, sd: '2026-08-01' }], [], [pai, filho]).map(x => [x.b, x.v]), [['CGD', 6950]]);
   eq(L.cruzar([l('2026-08-05', 'd', 3050, 'X')], [filho], 'CGD').novas.length, 1);
 });
+test('extrato do cartão do Montepio: ano pela data do pagamento, só valores em euros, letras espaçadas', async () => {
+  for (const modo of [{}, { letras: true }, { linha: true }]) {
+    const r = await X.ler(F.cartao(modo), pdfjs, { d: '2026-08-31' }); eq([r.cartao, r.fiavel], [true, true]);
+    eq(r.linhas.map(l => [l.d, l.t, l.v, l.n]), [['2026-07-03', 'd', 2000, 'UBER EATS LISBOA'], ['2026-07-28', 'r', 109900, 'PAGAMENTO EXTRATO ANTERIOR'], ['2026-08-05', 'd', 1550, 'UBER EATS PORTO'], ['2026-08-09', 'd', 1500, 'QWERTY INVENTADA'], ['2026-08-12', 'r', 500, 'REEMBOLSO QWERTY INVENTADA']]);
+    eq(L.somaCartao(L.prepararCartao(r.linhas, 4550)), 4550); eq(/UBER|QWERTY|[0-8]/.test(r.relatorio().replace(/^p.*?\|/gm, '').replace(/\[[\d-]+\]/g, '')), false);
+  }
+  const ano = await X.ler(F.cartao({ movs: [['30/ 12', '29/ 12', 'LOJA A', '', '1 ,00', '', '1 ,00', ''], ['02/ 01', '02/ 01', 'LOJA B', '', '2 ,00', '', '2 ,00', '']] }), pdfjs, { d: '2027-01-05' }); eq(ano.linhas.map(l => l.d), ['2026-12-30', '2027-01-02']);
+  eq((await X.ler(F.cgd(), pdfjs, { d: '2026-12-31' })).cartao, undefined);
+  const y = L.prepararCartao([{ d: '2026-08-01', t: 'd', v: 1000, n: 'A' }, { d: '2026-08-02', t: 'r', v: 700, n: 'OBRIGADO' }], 1000); eq(y.map(l => l.fica), [true, false]);
+});

@@ -86,11 +86,11 @@ const carregarPdfjs = () => pdfjsP ??= new Promise((ok, nao) => {
 });
 let aImportar = false, ultimoRel = null;
 // Devolve {r, erro}. Com erro, r pode vir sem linhas mas com o relatório
-async function lerFicheiro(f) {
+async function lerFicheiro(f, pago) {
   let pdf = true;
   try {
     const X = globalThis.Folhas, b = new Uint8Array(await f.arrayBuffer()); pdf = X.ePdf(b) || !/\.(xls[xm]?|csv|txt)$/i.test(f.name);
-    const r = pdf ? await globalThis.Extratos.ler(b, await carregarPdfjs()) : await X.ler(b);
+    const r = pdf ? await globalThis.Extratos.ler(b, await carregarPdfjs(), pago) : await X.ler(b);
     return { r, erro: r.linhas.length ? '' : r.temTexto ? `Não encontrei movimentos em ${f.name}.` : `${f.name} parece ser uma imagem digitalizada, sem texto para ler.` };
   } catch (e) {
     return { erro: e?.name === 'PasswordException' ? `${f.name} está protegido com palavra-passe. Guarda uma cópia sem ela e tenta de novo.` : e?.message === 'leitor' ? 'Não consegui carregar o leitor de PDF.' : e?.name === 'Grande' ? `${f.name} é demasiado grande para um extrato.` : `${f.name} não parece ser um ${pdf ? 'PDF' : 'ficheiro de Excel'} válido.` };
@@ -105,6 +105,7 @@ async function importar(ficheiros) {
       avisar(`A ler ${f.name}…`);
       const { r, erro } = await lerFicheiro(f);
       if (!r?.linhas.length) { if (r?.temTexto) ultimoRel = r.relatorio; erros.push(erro); continue; }
+      if (r.cartao) { erros.push(`${f.name} é um extrato do cartão. Abre em Movimentos o pagamento do cartão que saiu da conta e carrega em "Desmembrar com o extrato do cartão".`); continue; }
       let linhas = r.linhas, revisto = false;
       if (r.folha && !r.banco) { r.banco = contaLembrada(r.cab) || await pedirConta(f.name, r); if (!r.banco) { erros.push(`${f.name} não foi introduzido.`); continue; } }
       r.banco = L.mesmaConta(r.banco, contasEmUso());
@@ -305,7 +306,7 @@ const avisoExemplo = () => armazem?.modo === 'exemplo' ? '<div class="faixa-exem
 // Cada lado de uma transferência diz de que conta saiu e em que conta entrou
 function detalhe(m) {
   if (m.c === L.CARTAO) return [nomeCat(m.c), L.conta(m), `desmembrado em ${plural(comprasDe(m).length, 'movimento', 'movimentos')}`];
-  if (m.c !== L.PROPRIAS) return [nomeCat(m.c), L.conta(m)];
+  if (m.c !== L.PROPRIAS) return [nomeCat(m.c), L.conta(m), m.pm && `compra de ${dataF(m.od, { day: 'numeric', month: 'short' })}`];
   const eu = L.conta(m), x = L.conta(parDe(m) || {}), sai = m.t === 'd'; if (!eu) return [nomeCat(m.c)];
   return [`${sai ? 'Saiu de' : 'Entrou em'} ${eu}${x ? `${sai ? ' para' : ', vindo de'} ${x}` : ', falta indicar a outra conta'}`];
 }
@@ -473,7 +474,7 @@ function mostrarPergunta() {
   const ms = movs.filter(m => fila[0].includes(m.id)), m = ms[0], texto = !!L.chave(m.o);
   $('dperg-t').textContent = total > 1 ? `Que movimento é este? (${total - fila.length + 1} de ${total})` : 'Que movimento é este?';
   $('p-o').textContent = m.o || m.n; $('p-v').textContent = (m.t === 'r' ? '+' : '−') + eur(m.v);
-  $('p-det').textContent = [L.conta(m), dataCurta(m.d), ms.length > 1 ? `e mais ${ms.length - 1} com o mesmo texto` : ''].filter(Boolean).join(', ');
+  $('p-det').textContent = [L.conta(m), m.pm ? `compra de ${dataCurta(m.od)}` : dataCurta(m.d), ms.length > 1 ? `e mais ${ms.length - 1} com o mesmo texto` : ''].filter(Boolean).join(', ');
   $('p-n').value = m.o ? m.n : ''; $('p-c').innerHTML = `<option value="">Escolhe uma categoria</option>${opcoes(m.t, '', true)}<option value="+">Criar nova categoria…</option>`;
   ladoOutro.limpar(); ladoOutro.por('', 'Indico depois'); $('q-ct-nome').textContent = m.t === 'd' ? 'Conta onde entrou o dinheiro' : 'Conta de onde saiu o dinheiro'; verOutra();
   $('p-nova').hidden = true; $('p-nc').value = ''; $('p-lemb').hidden = !texto; $('p-l').checked = texto && !L.transferencia(m.o);
@@ -561,7 +562,7 @@ $('f-desm').onclick = async () => {
 };
 $('visa').onchange = async e => {
   const f = e.target.files[0], m = ids.get(aDesmembrar); e.target.value = ''; if (!f || !m) return;
-  const { r, erro } = await lerFicheiro(f); if (!r?.linhas.length) { ultimoRel = r?.temTexto ? r.relatorio : null; $('dmov').close(); return avisar(erro, null, !!ultimoRel); }
+  const { r, erro } = await lerFicheiro(f, { d: m.d }); if (!r?.linhas.length) { ultimoRel = r?.temTexto ? r.relatorio : null; $('dmov').close(); return avisar(erro, null, !!ultimoRel); }
   $('dmov').close(); ultimoRel = r.relatorio; desmembrar(m, f.name, r);
 };
 function desmembrar(m, nome, r) {
@@ -574,7 +575,7 @@ function desmembrar(m, nome, r) {
     guardar: async () => {
       if (L.somaCartao(ls) !== m.v) return 'O total do cartão ainda não é igual ao que saiu da conta. Não alterei nada.';
       const g = novoId(), adivinha = L.criarAdivinho(dic, eliminadas());
-      const novos = ls.filter(l => l.fica).map((l, i) => { const s = adivinha(l.n, l.t), c = s.c === L.PROPRIAS ? L.SEM : s.c; return { id: g + i.toString(36).padStart(3, '0'), d: l.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: '', ct: VISA, pm: m.id, c, a: s.e ? 2 : 1, g: '' }; });
+      const novos = ls.filter(l => l.fica).map((l, i) => { const s = adivinha(l.n, l.t), c = s.c === L.PROPRIAS ? L.SEM : s.c; return { id: g + i.toString(36).padStart(3, '0'), d: m.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: '', ct: VISA, pm: m.id, c, a: s.e ? 2 : 1, g: '' }; });
       const txt = `Pagamento desmembrado em ${plural(novos.length, 'movimento', 'movimentos')}.`, ok = await aplicar([...mudaMov(m, { ...m, c: L.CARTAO, c0: m.c, a: 0 }), ...novos.flatMap(x => mudaMov(null, x))], txt);
       if (!ok) return 'Não consegui guardar. Tenta outra vez.'; const volta = desfazer, q = new Set(novos.map(x => x.id));
       setTimeout(() => perguntar(x => q.has(x.id), txt, () => avisar(txt, volta))); return '';
@@ -583,7 +584,7 @@ function desmembrar(m, nome, r) {
   const ver = () => {
     f.querySelectorAll('[data-linha]').forEach(x => { ls[x.dataset.linha].fica = x.checked; }); const s = L.somaCartao(ls), dif = m.v - s;
     $('k-soma').textContent = eur(s); $('k-dif').textContent = eur(dif); $('k-dif').className = dif ? 'mau' : ''; f.querySelector('.forte').disabled = !!dif;
-    $('k-nota').textContent = dif ? 'Só dá para desmembrar quando a diferença for zero. Confirma se é o extrato do mês certo.' : 'Bate certo. Cada compra passa a contar no mês em que foi feita, e o pagamento deixa de contar como despesa.';
+    $('k-nota').textContent = dif ? 'Só dá para desmembrar quando a diferença for zero. Confirma se é o extrato do mês certo.' : `Bate certo. As compras contam no dia do pagamento, ${dataCurta(m.d)}, e a data de cada uma fica só como informação.`;
   };
   f.addEventListener('change', ver); $('k-rel').onclick = verRel; ver();
 }
@@ -597,7 +598,7 @@ const preencherCats = sel => $('f-c').innerHTML = opcoes(tipoMov() === 'r' ? 'r'
 $('dmov').onclose = () => emEdicao = null;
 function verTipo() {
   const t = tipoMov(), e = t === 'e', preso = !!emEdicao && (!!emEdicao.pm || emEdicao.c === L.CARTAO);
-  $('f-tipo').hidden = $('f-v').disabled = preso;
+  $('f-tipo').hidden = $('f-v').disabled = preso; $('f-data').disabled = !!emEdicao?.pm;
   $('f-conta').hidden = t === 'r' || (!e && !!emEdicao?.b); $('g-conta').hidden = t === 'd' || (!e && !!emEdicao?.b); $('f-cats').hidden = e || emEdicao?.c === L.CARTAO; if (preso) $('f-conta').hidden = $('g-conta').hidden = true; ladoSai.ver(); ladoEnt.ver();
 }
 function abrirMov(m, entre) {
@@ -611,7 +612,7 @@ function abrirMov(m, entre) {
   const pago = m?.c === L.CARTAO, pai = m && pagamentoDe(m);
   if (pago) $('f-lemb').hidden = true; if (pai) $('f-apagar').hidden = true;
   $('f-desm').hidden = !m || m.t !== 'd' || !!m.pm || (e && !pago) || !!par; $('f-desm').textContent = pago ? 'Anular o desmembramento' : 'Desmembrar com o extrato do cartão';
-  $('f-cartao').textContent = pago ? `Desmembrado em ${plural(comprasDe(m).length, 'movimento', 'movimentos')}. Conta para o saldo da conta, mas não como despesa, porque as compras já contam.` : pai ? `Faz parte do pagamento do cartão de ${dataCurta(pai.d)}, ${eur(pai.v)}.` : '';
+  $('f-cartao').textContent = pago ? `Desmembrado em ${plural(comprasDe(m).length, 'movimento', 'movimentos')}. Conta para o saldo da conta, mas não como despesa, porque as compras já contam.` : pai ? `Compra de ${dataCurta(m.od)}. Conta no dia do pagamento do cartão, ${dataCurta(pai.d)}, no total de ${eur(pai.v)}.` : '';
   verTipo(); $('dmov').showModal(); if (!m) $('f-v').focus();
 }
 $('f-d').onchange = $('f-r').onchange = $('f-e').onchange = () => {
@@ -638,7 +639,7 @@ $('fmov').onsubmit = async e => {
   const m = { ...(m0 || { id: novoId(), od: d, o: '', b: '', g: '' }), d, t, v, c, a, ct, par: '', n: n || (c === L.SEM ? 'Sem descrição' : nomeCat(c)) };
   const lembrar = !!m.o && $('f-l').checked; if (m0 && (lembrar || m.c !== m0.c || m.n !== m0.n)) m.a = lembrar ? 2 : 0;
   // Deixou de ser transferência: o outro lado fica por categorizar se veio de um extrato; se foi escrito à mão, sai
-  fim(await guardarMov(m0, m, lembrar, par ? mudaMov(par, par.b ? { ...par, par: '', c: L.SEM, a: 0 } : null) : []));
+  fim(await guardarMov(m0, m, lembrar, m0?.c === L.CARTAO ? comprasDe(m0).flatMap(x => mudaMov(x, { ...x, d })) : par ? mudaMov(par, par.b ? { ...par, par: '', c: L.SEM, a: 0 } : null) : []));
 };
 async function entreAsContas({ v, d, m0, par, erro, fim }) {
   const f = ladoSai.falta() || ladoEnt.falta(); if (f) return erro(f);

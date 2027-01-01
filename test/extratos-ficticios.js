@@ -5,12 +5,12 @@ const larg = s => [...s].reduce((a, c) => a + (/[.,\s]/.test(c) ? 0.278 : c === 
 const esc = s => s.replace(/[\\()]/g, '\\$&');
 
 function pdf(paginas) {
-  const obj = ['<</Type/Catalog/Pages 2 0 R>>', '', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>'], kids = [];
+  const obj = ['<</Type/Catalog/Pages 2 0 R>>', '', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>', '<</Type/Font/Subtype/Type1/BaseFont/Courier/Encoding/WinAnsiEncoding>>'], kids = [];
   for (const linhas of paginas) {
-    const c = linhas.flatMap(({ y, cols }) => cols.map(([x, s, dir]) =>
-      `BT /F1 ${TAM} Tf ${(dir ? x - larg(s) : x).toFixed(2)} ${H - y} Td (${esc(s)}) Tj ET`)).join('\n');
+    const c = linhas.flatMap(({ y, cols }) => cols.map(([x, s, dir, tc, fixa]) =>
+      `BT /F${fixa ? 2 : 1} ${TAM} Tf ${tc || 0} Tc ${(dir ? x - larg(s) : x).toFixed(2)} ${H - y} Td (${esc(s)}) Tj ET`)).join('\n');
     obj.push(`<</Length ${Buffer.byteLength(c, 'latin1')}>>stream\n${c}\nendstream`);
-    obj.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${H}]/Contents ${obj.length} 0 R/Resources<</Font<</F1 3 0 R>>>>>>`);
+    obj.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${H}]/Contents ${obj.length} 0 R/Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>>>`);
     kids.push(`${obj.length} 0 R`);
   }
   obj[1] = `<</Type/Pages/Count ${kids.length}/Kids[${kids.join(' ')}]>>`;
@@ -47,6 +47,18 @@ function montepio({ movs = [['2026-12-01', 'IMPOSTO DO SELO', -20], ['2026-12-11
     .map(([d, n, v]) => { s += v; return [[40, d], [100, d], [160, n], [430, pt(v), 1], [540, pt(s), 1]]; });
   return pdf([[{ y: 40, cols: [[40, 'Banco Montepio']] }, { y: 60, cols: [[40, 'Consulta de Movimentos']] },
     { y: 95, cols: [[40, 'Data Mov.'], [100, 'Data Valor'], [160, 'Descrição'], [390, 'Importância'], [500, 'Saldo Cont.']] }, ...linhasDe(110, l)]]);
+}
+// Extrato do cartão: cabeçalho em três alturas, datas sem ano e letras espaçadas. letras: cada letra é escrita à parte
+const CARTAO = [['03/ 07', '01/ 07', 'UBER EATS LISBOA', 'NLD', '20 ,00', '', '20 ,00', ''], ['28/ 07', '28/ 07', 'PAGAMENTO EXTRATO ANTERIOR', '', '', '', '', '1.099 ,00'], ['05/ 08', '04/ 08', 'UBER EATS PORTO', 'NLD', '15 ,50', '', '15 ,50', ''],
+  ['09/ 08', '08/ 08', 'QWERTY INVENTADA', 'USA', '17 ,25', '1 ,1500', '15 ,00', ''], ['12/ 08', '12/ 08', 'REEMBOLSO QWERTY INVENTADA', '', '5 ,00', '', '', '5 ,00']];
+function cartao({ movs = CARTAO, letras = false, linha = false } = {}) {
+  const X = [30, 95, 148, 320, 420, 480, 530, 575], P = 5.2, esp = s => letras ? s.replace(/(\d) ,/g, '$1,').replace('/ ', '/') : s;
+  const col = (x, s, dir) => { const t = esp(s), x0 = dir ? x - t.length * P : x; return letras ? [...t].map((c, i) => [x0 + i * P, c]).filter(c => c[1] !== ' ') : [[dir ? x - larg(t) - t.length * 0.6 : x, t, 0, 0.6]]; };
+  // Courier a 8 pontos: 4,8 por letra
+  const inteira = m => { let t = ''; m.forEach((s, k) => { if (!s) return; const c = Math.round((X[k] - 30) / 4.8) - (k > 3 ? s.length : 0); t = t.padEnd(c) + s; }); return t; };
+  return pdf([[{ y: 40, cols: [[30, 'Banco Montepio']] }, { y: 60, cols: [[30, 'Detalhe de Movimentos']] },
+    { y: 80, cols: [[34, 'Data'], [95, 'Data'], [390, 'Moeda'], [450, 'Taxa'], [500, 'Débito'], [550, 'Crédito']] }, { y: 85, cols: [[170, 'Descrição'], [320, 'País']] }, { y: 90, cols: [[34, 'Mov.'], [95, 'Valor'], [388, 'Original'], [446, 'Câmbio'], [498, 'EUR(+)'], [548, 'EUR(-)']] },
+    ...movs.map((m, i) => ({ y: 110 + i * 12, cols: linha ? [[30, inteira(m), 0, 0, 1]] : m.flatMap((s, k) => s ? col(X[k], s, k > 3) : []) })), { y: 300, cols: [[148, 'Total'], [530, '50,50', 1]] }]]);
 }
 const bcpV = c => fmt(c, ' ', '.');
 function bcp({ errado = false } = {}) {
@@ -86,4 +98,4 @@ function cgdOnline({ nome = true } = {}) {
   return pdf([[{ y: 30, cols: [[10, nome ? 'Caixa Geral de Depósitos' : 'Movimentos']] }, { y: 90, cols: [[10, 'Data mov.'], [80, 'Data valor'], [150, 'Descrição'], [220, 'Débito'], [290, 'Crédito'], [360, 'Saldo'], [430, 'Saldo'], [500, 'Categoria']] },
     { y: 100, cols: [[360, 'contabilístico'], [430, 'disponível']] }, ...linhas]]);
 }
-module.exports = { cgdOnline, bcpOnline, montepioRecente, cgd, montepio, bcp, pdf, MOV_CGD };
+module.exports = { cartao, cgdOnline, bcpOnline, montepioRecente, cgd, montepio, bcp, pdf, MOV_CGD };

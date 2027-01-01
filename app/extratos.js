@@ -233,12 +233,81 @@
     };
   }
 
+  /* ---- Extrato do cartão de crédito (Banco Montepio) ----
+     Data Mov. | Data Valor | Descrição | País | Moeda Original | Taxa Câmbio | Débito EUR(+) | Crédito EUR(-), com o cabeçalho em
+     várias alturas, datas DD/MM sem ano e letras muito espaçadas. Por isso lê letra a letra, pela posição, e não conta com os espaços.
+     Débito é compra; crédito é pagamento ou reembolso. Só contam as colunas em euros. */
+  const letras = l => [...l.itens].sort((a, b) => a.x - b.x).flatMap((i, k) => [...i.s].map((s, n, t) => ({ s: s === '\u00a0' ? ' ' : s, k, x: i.x + (i.x2 - i.x) * n / t.length, x2: i.x + (i.x2 - i.x) * (n + 1) / t.length }))), semEspacos = ls => ls.filter(c => c.s.trim());
+  const procuraPalavra = (ls, re) => { const c = semEspacos(ls), m = re.exec(c.map(x => norm(x.s)[0] || x.s).join('')); return m && { x: c[m.index].x, x2: c[m.index + m[0].length - 1].x2 }; };
+  /* Letras todas à mesma distância, com folga entre elas: o leitor de PDF vê espaços onde não há ("LI SBOA"). Se as larguras
+     seguirem mesmo um passo fixo, largura = passo x letras - c, dá para saber quantos espaços cabem em cada pedaço. */
+  function passoFixo(itens, descricoes) {
+    const todos = itens.map(i => ({ s: i.s.trim(), n: i.s.trim().length, w: i.x2 - i.x, h: i.h })).filter(i => i.n > 1), v = todos.filter(i => !/\s/.test(i.s)); if (v.length < 4) return null;
+    const reta = v => { const mn = v.reduce((a, i) => a + i.n, 0) / v.length, mw = v.reduce((a, i) => a + i.w, 0) / v.length, q = v.reduce((a, i) => a + (i.n - mn) ** 2, 0), p = v.reduce((a, i) => a + (i.n - mn) * (i.w - mw), 0) / q; return { p, c: p * mn - mw }; };
+    let r = reta(v); const serve = () => r.p > v[0].h * 0.3 && r.p < v[0].h * 1.3 && v.every(i => Math.abs(r.p * i.n - r.c - i.w) < r.p * 0.5); if (!serve()) return null;
+    // Os inícios dos pedaços de uma descrição estão a um número certo de letras uns dos outros: isso afina o passo
+    const d = descricoes.flatMap(l => l.slice(1).map((x, i) => x.x - l[i].x)); let melhor = Infinity; const p0 = r.p;
+    if (d.length) for (let p = p0 * 0.9; p <= p0 * 1.1; p += p0 * 0.001) { const e = d.reduce((a, x) => a + Math.abs(x / p - Math.round(x / p)), 0); if (e < melhor - 1e-6) { melhor = e; r = { p, c: v.reduce((a, i) => a + p * i.n - i.w, 0) / v.length }; } }
+    return serve() ? r : null;
+  }
+  function juntarPalavras(itens, passo) {
+    let t = '', a = null;
+    for (const i of itens.filter(x => x.s.trim())) {
+      const x = { ...i, s: i.s.replace(/\u00a0/g, ' ').trim() };
+      if (passo) {
+        const cabem = Math.round((x.x2 - x.x + passo.c) / passo.p); let sobra = x.s.length - cabem;
+        // Saem primeiro os espaços junto de letras estreitas
+        for (const re of [/([Iil1jtf.,:;'!|()/-]) (?=\S)/, / (?=[Iil1jtf.,:;'!|()/-])/, / /]) while (sobra > 0 && re.test(x.s)) { x.s = x.s.replace(re, (_, k) => typeof k === 'string' ? k : ''); sobra--; }
+        x.fim = x.x + Math.max(cabem, 1) * passo.p;
+      }
+      t += (a && (passo ? x.x - a.fim > passo.p * 0.5 : x.x - a.x2 > x.h * 0.15) ? ' ' : '') + x.s; a = x;
+    }
+    const partes = t.split(/ {2,}/), soltas = t.split(' ').filter(Boolean); // "U B E R   E A T S"
+    return (partes.length > 1 && soltas.filter(p => p.length === 1).length > soltas.length * 0.7 ? partes.map(p => p.replace(/ /g, '')).join(' ') : t).replace(/\s+/g, ' ').trim();
+  }
+  // Uma linha inteira pode vir num só pedaço: separa-a onde há dois espaços ou mais, e logo a seguir às datas
+  function pedacos(ls, inicio) {
+    const r = []; let a = null, vazio = 0;
+    for (const x of ls) { if (!x.s.trim()) { vazio++; continue; } const nova = !a || a.k !== x.k || vazio > 1 || (a.x2 <= inicio && x.x >= inicio - 0.5); if (nova) r.push(a = { s: x.s, x: x.x, x2: x.x2, k: x.k }); else { a.s += ' '.repeat(vazio) + x.s; a.x2 = x.x2; } vazio = 0; }
+    return r;
+  }
+  // pago: {d} do pagamento na conta, para saber o ano. Devolve null se não for um extrato de cartão
+  function interpretarCartao(linhas, pago) {
+    const INI = /^\d{2}[/.-] ?\d{2}/;
+    let col = null; const rows = []; let semData = 0, semValor = 0, achou = false;
+    for (let n = 0; n < linhas.length; n++) {
+      const l = linhas[n], ls = letras(l), deb = procuraPalavra(ls, /DEBITO/), cre = procuraPalavra(ls, /CREDITO/);
+      if (deb && cre) {
+        const perto = linhas.filter(x => x.p === l.p && Math.abs(x.y - l.y) < l.h * 3).map(letras), acha = re => perto.map(x => procuraPalavra(x, re)).find(Boolean);
+        const desc = acha(/DESCRICAO/), pais = acha(/PAIS/), moeda = acha(/MOEDA/), taxa = acha(/TAXA|CAMBIO/), centro = a => (a.x + a.x2) / 2;
+        if (desc && pais && moeda && desc.x < pais.x && pais.x < moeda.x && moeda.x < deb.x && deb.x < cre.x) { achou = true; col = { pais: pais.x - l.h * 0.5, zonas: [['m', moeda], ['t', taxa], ['d', deb], ['c', cre]].filter(z => z[1]).map(([k, z]) => [k, centro(z)]) }; }
+        continue;
+      }
+      if (!col) continue;
+      const c = semEspacos(ls), m = /^(\d{2})[/.-](\d{2})(?:(\d{2})[/.-](\d{2}))?/.exec(c.map(x => x.s).join('')); if (!m) continue;
+      const inicio = c[m[0].length - 1].x2;
+      // Cada valor vai para a coluna mais próxima do seu centro
+      const grupos = []; for (const x of c) if (x.x > col.pais) { const g = grupos.at(-1); if (g && x.x - g.x2 < l.h) { g.s += x.s; g.x2 = x.x2; } else grupos.push({ s: x.s, x: x.x, x2: x.x2 }); }
+      const zona = k => grupos.filter(g => col.zonas.reduce((a, z) => Math.abs(z[1] - (g.x + g.x2) / 2) < Math.abs(a[1] - (g.x + g.x2) / 2) ? z : a)[0] === k).map(g => g.s).filter(x => /\d/.test(x)).join('');
+      const num = s => { const k = /^([-+\u2212]?)(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})([-+]?)$/.exec(s); return k ? (k[1] && k[1] !== '+' || k[4] === '-' ? -1 : 1) * Number(k[2].replace(/\./g, '') + k[3]) : null; };
+      const sd = zona('d'), sc = zona('c'), vd = num(sd), vc = num(sc); if (!sd && !sc) continue;
+      if ((sd && vd === null) || (sc && vc === null)) { semValor++; continue; }
+      const d = pago && comAno([+m[2], +m[1]], [null, pago.d]); if (pago && !d) { semData++; continue; }
+      const v = (vd || 0) - (vc || 0); if (!v) continue;
+      rows.push({ d, v: Math.abs(v), t: v > 0 ? 'd' : 'r', ped: pedacos(ls, inicio).filter(x => x.x >= inicio - 0.5 && x.x < col.pais).map(x => ({ ...x, h: l.h })), duvida: false });
+    }
+    if (!achou) return null;
+    const passo = passoFixo(linhas.filter(l => INI.test(l.t.trim())).flatMap(l => l.itens), rows.map(r => r.ped)); for (const r of rows) { r.n = juntarPalavras(r.ped, passo); delete r.ped; }
+    const avisos = [], fora = (n, o) => n && avisos.push(`${n} ${n === 1 ? 'linha ficou' : 'linhas ficaram'} de fora por não se perceber ${o}.`); fora(semData, 'a data'); fora(semValor, 'o valor');
+    return { cartao: true, banco: 'Banco Montepio', linhas: rows, avisos, fiavel: !avisos.length, saldo: null, temTexto: true };
+  }
+
   // ---- Relatório partilhável: só a forma do documento ----
   const FIXAS = new Set(('DATA DATAS MOV MOVIMENTO MOVIMENTOS VALOR VALORES LANC LANCAMENTO DESCRICAO DESCRITIVO IMPORTANCIA MONTANTE DEBITO DEBITOS CREDITO CREDITOS SALDO ' +
-    'INICIAL ANTERIOR FINAL CONTABILISTICO CONT DISPONIVEL TRANSPORTAR TRANSPORTE TOTAL EXTRATO EXTRACTO COMBINADO INTEGRADO CONSULTA PERIODO PAGINA EUR CONTA DE DO DA A ATE').split(' '));
+    'INICIAL ANTERIOR FINAL CONTABILISTICO CONT DISPONIVEL TRANSPORTAR TRANSPORTE TOTAL EXTRATO EXTRACTO COMBINADO INTEGRADO CONSULTA PERIODO PAGINA EUR CONTA DE DO DA A ATE PAIS MOEDA ORIGINAL TAXA CAMBIO DETALHE').split(' '));
   const esconder = s => s.replace(/[\p{L}\p{M}]+|\p{N}/gu, w => /^\p{N}$/u.test(w) ? '9' : FIXAS.has(norm(w)) ? w : 'A'.repeat(Math.min(w.length, 12)));
   const mascarar = linhas => linhas.slice(0, 400).map(l => `p${l.p} y${Math.round(l.y)} | ` + [...l.itens].sort((a, b) => a.x - b.x).map(i =>
     `[${Math.round(i.x)}-${Math.round(i.x2)}] ` + esconder(i.s)).join('  ')).join('\n');
 
-  globalThis.Extratos = { interpretar, linhasDoPdf, montar, mascarar, esconder, procurarBanco: procura, ler: async (bytes, pdfjs) => { const l = await linhasDoPdf(bytes, pdfjs); return { ...interpretar(l), relatorio: () => mascarar(l) }; } };
+  globalThis.Extratos = { interpretar, linhasDoPdf, montar, mascarar, esconder, procurarBanco: procura, interpretarCartao, ler: async (bytes, pdfjs, pago) => { const l = await linhasDoPdf(bytes, pdfjs); return { ...(interpretarCartao(l, pago) || interpretar(l)), relatorio: () => mascarar(l) }; } };
 })();
