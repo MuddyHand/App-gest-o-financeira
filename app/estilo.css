@@ -29,7 +29,7 @@ nav{display:flex;gap:2px;margin-inline-start:auto}nav a{color:var(--sub);text-de
 
 /* Filtros */
 .filtrar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.filtrar select,.filtrar input{width:auto!important;max-width:100%;border-color:transparent!important;box-shadow:var(--sombra)}
-.filtrar #fc{max-width:184px}.filtrar .passo{gap:2px}
+.filtrar #fc{max-width:198px;padding-inline:10px 6px}.filtrar .passo{gap:2px}
 .passo,.mes{display:flex;flex-wrap:wrap;align-items:center}.mes{gap:6px}.passo button,.mes button{background:none;width:36px;padding:0;font-size:22px}.mes b{min-width:9.5em;text-align:center;font-weight:600}
 
 /* Quadro do topo */
