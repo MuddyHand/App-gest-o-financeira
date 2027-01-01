@@ -128,3 +128,4 @@ input:disabled{background:var(--campo);color:var(--sub);-webkit-text-fill-color:
 #c-subs{border:0;padding:0;margin:0;display:grid;gap:8px;justify-items:start}#c-subs legend{padding:0;margin-bottom:6px}#c-lsubs{display:grid;gap:8px;width:100%}.lsub{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
 /* Compras do cartão escritas à mão */
 .compra{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 12px;align-items:end;padding:14px 0;border-bottom:1px solid var(--linha)}.compra .largo{grid-column:1/-1}.compra>.link{justify-self:start;align-self:center}#k-compras{padding:0 4px;max-height:46dvh;overflow:auto}
+button.forte:disabled{opacity:.45;cursor:default}.numeros b.mau{color:var(--mau)}

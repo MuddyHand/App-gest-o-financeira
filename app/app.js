@@ -19,7 +19,7 @@ let ids = new Map();
 let catVisa = 'visa';
 const parDe = m => { const x = m?.par && ids.get(m.par); return x && x.par === m.id ? x : null; };
 // Pagamento do cartão desmembrado: as compras guardam o id do pagamento em pm
-const comprasDe = m => m.c === L.CARTAO ? movs.filter(x => x.pm === m.id) : [], porDesmembrar = m => comprasDe(m).find(x => x.rs), pagamentoDe = m => (m.pm && ids.get(m.pm)) || null;
+const comprasDe = m => m.c === L.CARTAO ? movs.filter(x => x.pm === m.id) : [], pagamentoDe = m => (m.pm && ids.get(m.pm)) || null;
 const limpos = o => Object.entries(o || {}).filter(([, v]) => v);
 function receber(d) {
   docs = d; pronto = true;
@@ -63,7 +63,7 @@ function campoSub(p) {
     } };
 }
 const nomeCat = id => (cats.find(c => c.id === id) || L.ESPECIAIS.find(c => c.id === id))?.nome || 'Por categorizar';
-const campos = ({ id, ...m }) => ({ d: m.d, od: m.od || m.d, t: m.t, v: m.v, c: m.c, n: m.n, o: m.o || '', b: m.b || '', ct: m.ct || '', par: m.par || '', pm: m.pm || '', c0: m.c0 || '', rs: m.rs || 0, sc: m.sc && (porSub.get(m.sc)?.c ?? m.c) === m.c ? m.sc : '', a: m.a || 0, g: m.g || '' });
+const campos = ({ id, ...m }) => ({ d: m.d, od: m.od || m.d, t: m.t, v: m.v, c: m.c, n: m.n, o: m.o || '', b: m.b || '', ct: m.ct || '', par: m.par || '', pm: m.pm || '', c0: m.c0 || '', sc: m.sc && (porSub.get(m.sc)?.c ?? m.c) === m.c ? m.sc : '', a: m.a || 0, g: m.g || '' });
 
 /* mudancas: [documento, campo, id, valor|null]. Devolve as mudanças que desfazem. */
 async function gravar(mudancas) {
@@ -345,10 +345,10 @@ function resumo() {
 }
 const avisoExemplo = () => armazem?.modo === 'exemplo' ? '<div class="faixa-exemplo"><span>Dados inventados. Nada do que fizeres aqui fica guardado.</span><button type="button" class="link" data-sair>Sair do exemplo</button></div>' : '';
 // Cada lado de uma transferência diz de que conta saiu e em que conta entrou
-const resumoCartao = m => { const r = porDesmembrar(m); return `desmembrado em ${plural(comprasDe(m).length - (r ? 1 : 0), 'movimento', 'movimentos')}${r ? `, faltam ${eur(r.v)}` : ''}`; };
+const resumoCartao = m => `desmembrado em ${plural(comprasDe(m).length, 'movimento', 'movimentos')}`;
 function detalhe(m) {
   if (m.c === L.CARTAO) return [nomeCat(m.c), L.conta(m), resumoCartao(m)];
-  if (m.c !== L.PROPRIAS) return [nomeCompleto(m), L.conta(m), m.rs ? 'por desmembrar' : m.pm && m.od !== m.d && `compra de ${dataF(m.od, { day: 'numeric', month: 'short' })}`];
+  if (m.c !== L.PROPRIAS) return [nomeCompleto(m), L.conta(m), m.pm && m.od !== m.d && `compra de ${dataF(m.od, { day: 'numeric', month: 'short' })}`];
   const eu = L.conta(m), x = L.conta(parDe(m) || {}), sai = m.t === 'd'; if (!eu) return [nomeCat(m.c)];
   return [`${sai ? 'Saiu de' : 'Entrou em'} ${eu}${x ? `${sai ? ' para' : ', vindo de'} ${x}` : ', falta indicar a outra conta'}`];
 }
@@ -644,7 +644,7 @@ $('visa').onchange = async e => {
   $('dmov').close(); ultimoRel = r.relatorio; desmembrar(m, f.name, r);
 };
 function desmembrar(m, nome, r) {
-  const ls = L.prepararCartao(r.linhas, m.v, movs.filter(x => x.pm && !x.rs)), fora = /^\d+ linhas? fic/, falta = r.avisos.filter(a => fora.test(a));
+  const ls = L.prepararCartao(r.linhas, m.v, movs.filter(x => x.pm)), fora = /^\d+ linhas? fic/, falta = r.avisos.filter(a => fora.test(a));
   const f = mais.formulario({
     titulo: 'Desmembrar o pagamento do cartão', botao: 'Desmembrar', largo: true,
     campos: `<p>${esc(nome)}: ${plural(ls.length, 'movimento lido', 'movimentos lidos')}.${falta.length ? ` ${esc(falta.join(' '))}` : ''} Tira o visto ao que não faz parte deste pagamento.</p>
@@ -667,15 +667,15 @@ function desmembrar(m, nome, r) {
   f.addEventListener('change', ver); $('k-rel').onclick = verRel; ver();
 }
 
-/* Desmembrar à mão: compras escritas pelo utilizador. O que faltar para o total fica num movimento "por desmembrar" (rs) na categoria
-   Cartão Visa, para as despesas somarem sempre o que saiu da conta. Serve também para completar ou corrigir um desmembramento. */
+/* Desmembrar à mão: compras escritas pelo utilizador. Só se grava quando somam exatamente o que saiu da conta.
+   Serve também para corrigir um desmembramento já feito. */
 $('f-mao').onclick = () => { const m = emEdicao; $('dmov').close(); desmembrarMao(m); };
 function desmembrarMao(m) {
-  const antes = comprasDe(m).sort((a, b) => a.id < b.id ? -1 : 1), resto = antes.find(x => x.rs), linhas = new Map(); let n = 0;
+  const antes = comprasDe(m).sort((a, b) => a.id < b.id ? -1 : 1), linhas = new Map(); let n = 0;
   const f = mais.formulario({
     titulo: m.c === L.CARTAO ? 'Compras deste pagamento' : 'Desmembrar o pagamento à mão', largo: true,
     campos: `<p>${esc(m.n)}, ${esc(dataCurta(m.d))}. Escreve as compras que fazem parte deste pagamento.</p><div class="scroll" id="k-compras"></div><button type="button" class="link" id="k-mais">Adicionar compra</button>
-      <div class="numeros"><span>Saiu da conta<b>${eur(m.v)}</b></span><span>Total das compras<b id="k-soma"></b></span><span>Por desmembrar<b id="k-dif"></b></span></div><p class="nota" id="k-nota"></p>`,
+      <div class="numeros"><span>Saiu da conta<b>${eur(m.v)}</b></span><span>Total das compras<b id="k-soma"></b></span><span>Diferença<b id="k-dif"></b></span></div><p class="nota" id="k-nota"></p>`,
     guardar: async () => {
       const mud = [], g = novoId(), ficam = new Set(); let soma = 0, i = 0;
       for (const [k, l] of linhas) {
@@ -686,18 +686,16 @@ function desmembrarMao(m) {
         const x = { ...(l.x || { id: g + (i++).toString(36).padStart(3, '0'), o: '', b: '', ct: VISA, pm: m.id, g: '' }), d: m.d, od, t, v: Math.abs(v), n: nome || (c === L.SEM ? 'Sem descrição' : nomeCat(c)), c, sc, a: l.x && l.x.c === c && l.x.n === nome ? l.x.a : 0 };
         ficam.add(x.id); mud.push(...mudaMov(l.x || null, x));
       }
-      if (!ficam.size) return 'Escreve pelo menos uma compra.'; if (soma > m.v) return 'As compras somam mais do que saiu da conta. Não alterei nada.';
-      for (const x of antes) if (!x.rs && !ficam.has(x.id)) mud.push(...mudaMov(x, null));
-      const falta = m.v - soma, cVisa = cats.some(c => c.id === catVisa) ? catVisa : L.SEM;
-      if (falta || resto) mud.push(...mudaMov(resto || null, falta ? { ...(resto || { id: g + 'zzz', od: m.d, o: '', b: '', ct: VISA, pm: m.id, g: '', rs: 1, n: 'Cartão Visa por desmembrar', c: cVisa }), d: m.d, t: 'd', v: falta } : null));
+      if (!ficam.size) return 'Escreve pelo menos uma compra.'; if (soma !== m.v) return 'As compras ainda não somam o que saiu da conta. Não alterei nada.';
+      for (const x of antes) if (!ficam.has(x.id)) mud.push(...mudaMov(x, null));
       if (m.c !== L.CARTAO) mud.push(...mudaMov(m, { ...m, c: L.CARTAO, c0: m.c, a: 0 }));
-      return await aplicar(mud, `Pagamento desmembrado em ${plural(ficam.size, 'compra', 'compras')}.${falta ? ` Faltam ${eur(falta)}, que ficam em ${nomeCat(resto?.c || cVisa)}.` : ''}`) ? '' : 'Não consegui guardar. Tenta outra vez.';
+      return await aplicar(mud, `Pagamento desmembrado em ${plural(ficam.size, 'compra', 'compras')}.`) ? '' : 'Não consegui guardar. Tenta outra vez.';
     },
   });
   const ver = () => {
     const s = [...linhas.keys()].reduce((a, k) => a + (valorCompra($(k + '-v').value) || 0), 0), dif = m.v - s;
-    f.querySelector('.erro').textContent = ''; $('k-soma').textContent = eur(s); $('k-dif').textContent = eur(dif); $('k-dif').className = dif < 0 ? 'mau' : ''; f.querySelector('.forte').disabled = dif < 0;
-    $('k-nota').textContent = dif < 0 ? `As compras passam o que saiu da conta em ${eur(-dif)}. Corrige um valor para guardares.` : dif ? 'Podes guardar já. O que falta fica em Cartão Visa, para completares depois.' : 'Bate certo com o que saiu da conta.';
+    f.querySelector('.erro').textContent = ''; $('k-soma').textContent = eur(s); $('k-dif').textContent = eur(dif); $('k-dif').className = dif ? 'mau' : ''; f.querySelector('.forte').disabled = !!dif;
+    $('k-nota').textContent = dif < 0 ? `As compras passam o que saiu da conta em ${eur(-dif)}. Corrige um valor para poderes guardar.` : dif ? `Faltam ${eur(dif)}. Só dá para guardar quando as compras somarem o que saiu da conta.` : 'Bate certo com o que saiu da conta.';
   };
   const juntar = x => {
     const k = `k${n++}`, l = { x, sub: campoSub(k), t: x?.t || 'd' }, e = document.createElement('div'); linhas.set(k, l); e.className = 'compra'; let tocada = !!x;
@@ -713,7 +711,7 @@ function desmembrarMao(m) {
     e.lastChild.onclick = () => { linhas.delete(k); e.remove(); ver(); $('k-mais').focus(); }; return k;
   };
   $('k-mais').onclick = () => { const k = juntar(); ver(); $(k + '-n').focus(); };
-  antes.filter(x => !x.rs).forEach(juntar); if (!linhas.size || resto) $(juntar() + '-n').focus(); ver();
+  antes.forEach(juntar); if (!linhas.size) $(juntar() + '-n').focus(); ver();
 }
 const valorCompra = t => { const s = t.trim(), neg = /^[-−]/.test(s), v = L.lerValor(s.replace(/^[-−]\s*/, '')); return v === null ? null : neg ? -v : v; };
 
@@ -740,7 +738,7 @@ function abrirMov(m, entre) {
   const pago = m?.c === L.CARTAO, pai = m && pagamentoDe(m);
   if (pago) $('f-lemb').hidden = true; if (pai) $('f-apagar').hidden = true;
   $('f-desm').hidden = !m || m.t !== 'd' || !!m.pm || (e && !pago) || !!par; $('f-desm').textContent = pago ? 'Anular o desmembramento' : 'Desmembrar com o extrato do cartão'; $('f-mao').hidden = $('f-desm').hidden; $('f-mao').textContent = pago ? 'Editar as compras' : 'Desmembrar à mão';
-  $('f-cartao').textContent = pago ? `${resumoCartao(m).replace(/^d/, 'D')}. Conta para o saldo da conta, mas não como despesa, porque as compras já contam.` : pai ? `${m.rs ? 'Parte do pagamento ainda por desmembrar. Para a completares, abre o pagamento e carrega em "Editar as compras".' : m.od === m.d ? 'Compra do cartão.' : `Compra de ${dataCurta(m.od)}.`} Conta no dia do pagamento do cartão, ${dataCurta(pai.d)}, no total de ${eur(pai.v)}.` : '';
+  $('f-cartao').textContent = pago ? `${resumoCartao(m).replace(/^d/, 'D')}. Conta para o saldo da conta, mas não como despesa, porque as compras já contam.` : pai ? `${m.od === m.d ? 'Compra do cartão.' : `Compra de ${dataCurta(m.od)}.`} Conta no dia do pagamento do cartão, ${dataCurta(pai.d)}, no total de ${eur(pai.v)}.` : '';
   verTipo(); $('dmov').showModal(); if (!m) $('f-v').focus();
 }
 $('f-d').onchange = $('f-r').onchange = $('f-e').onchange = () => {
