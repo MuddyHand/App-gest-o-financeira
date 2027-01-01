@@ -11,14 +11,14 @@ O instalador não tem assinatura digital paga, por isso o Windows pode avisar qu
 
 ## Como lê os extratos
 
-Reconhece a CGD, o Banco Montepio e o Millennium bcp. Lê cada linha "data, descrição, valor, saldo" e usa o saldo para confirmar o valor e o sinal. Se tudo bate certo, os movimentos entram logo. Se não, mostra-os para confirmares.
+Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de movimentos; do resto do extrato usa apenas o nome do banco e, se as datas não trouxerem o ano, o período. Lê cada linha "data, descrição, valor, saldo" e usa o saldo para confirmar o valor e o sinal. Se tudo bate certo, os movimentos entram logo. Se não, mostra-os para confirmares.
 
 - Repetir um extrato, ou inserir dois com dias em comum, não duplica movimentos.
 - A categoria que escolhes para um comerciante passa a ser usada nos seguintes.
 - Transferências entre dois dos teus bancos não contam como despesa nem receita.
 - PDFs digitalizados (imagem) não são lidos.
 
-**Os formatos foram testados só com extratos inventados**, feitos a partir de exemplos públicos. Se um extrato não for bem lido, a app cria um relatório em que letras e números são trocados por A e 9.
+**Os formatos foram testados só com extratos inventados**, feitos a partir de exemplos do aspeto das tabelas. Se um extrato não for bem lido, a app cria um relatório em que letras e números são trocados por A e 9.
 
 ## Dados
 

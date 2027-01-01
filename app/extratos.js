@@ -1,7 +1,8 @@
 /* Leitura de extratos bancários em PDF. Tudo acontece no dispositivo: o ficheiro não é enviado.
    Em vez de um modelo fixo por banco, lê linhas "data [data valor] descrição valor [saldo]" e
    usa o saldo para confirmar cada valor e sinal. Formatos considerados:
-   - CGD: AAAA-MM-DD ou DD-MM-AAAA, 1.234,56, débitos com "-"
+   - CGD: DD-MM-AAAA, 1.234,56, colunas débito/crédito sem sinal, dois saldos, categoria e descrição em várias linhas;
+     também AAAA-MM-DD com débitos com "-"
    - Banco Montepio: AAAA-MM-DD, 1.234,56, débitos com "-"
    - Millennium bcp (movimentos online): DD/MM/AAAA, 1.234,56, débitos com "-" na coluna Montante
    - Millennium bcp (extrato combinado): MM.DD, 1 234.56, colunas débito/crédito sem sinal */
@@ -49,7 +50,7 @@
     while ((m = RE_VALOR.exec(l.t))) {
       const neg = /[-\u2212\u2013]/.test(m[1] || '') || m[3] === '-' || m[3] === 'D', pos = /\+/.test(m[1] || '') || m[3] === '+' || m[3] === 'C';
       const fim = m.index + m[0].length, fimNum = m.index + (m[1] || '').length + m[2].length;
-      v.push({ i: m.index, fim, c: cent(m[2]), txt: m[2], sinal: neg ? -1 : pos ? 1 : 0, x: l.pos[fimNum - 1] });
+      v.push({ i: m.index, fim, c: cent(m[2]), txt: m[2], sinal: neg ? -1 : pos ? 1 : 0, x0: l.pos[m.index] , x: l.pos[fimNum - 1] });
     }
     const r = []; let fim = l.t.length;
     while (v.length) {
@@ -59,6 +60,14 @@
     }
     return r;
   }
+
+  // Colunas do cabeçalho, com o início e o fim de cada título na página
+  const coluna = (l, re) => {
+    const m = re.exec(norm(l.t)); if (!m) return null;
+    return { x0: l.pos[m.index], x: l.pos[m.index + m[0].length - 1] };
+  };
+  // Os valores podem estar alinhados ao início ou ao fim do título
+  const distancia = (v, c) => Math.min(Math.abs(v.x0 - c.x0), Math.abs(v.x - c.x));
 
   // ---- Datas ----
   const RE_CHEIA = /(\d{4})[-/.](\d{2})[-/.](\d{2})|(\d{2})[-/.](\d{2})[-/.](\d{4})/g;
@@ -100,6 +109,7 @@
     const t = linhas.filter(l => !dataInicial(l.t)).map(l => norm(l.t));
     return procura(t.slice(0, 40).join('\n')) || procura(t.join('\n')) || (
       /EXTRATO COMBINADO/.test(t.join('\n')) || cabecalhos.some(c => /LANC.*DESCRITIVO.*DEBITO|DATA VALOR DESCRICAO MONTANTE SALDO/.test(c)) ? 'Millennium bcp' :
+      cabecalhos.some(c => /DESCRICAO DEBITO CREDITO SALDO.* CATEGORIA/.test(c)) ? 'CGD' :
       cabecalhos.some(c => /IMPORTANCIA.*SALDO CONT/.test(c)) ? 'Banco Montepio' : 'Outro banco');
   }
 
@@ -115,14 +125,22 @@
     const avisos = [], cabs = linhas.filter(eCabecalho).map(l => norm(l.t)), nomeBanco = banco(linhas, cabs), per = periodo(linhas);
     let tabela = cabs.length ? null : {}, colunas = null, seccao = 0, ultimo = null, abertura = null, fecho = null;
     const rows = [], aberturas = {};
-    for (const l of linhas) {
+    for (const lin of linhas) {
+      let l = lin;
+      if (eCabecalho(l)) tabela = { cat: coluna(l, /\bCATEGORIA\b/), saldos: (norm(l.t).match(/\bSALDO\b/g) || []).length };
+      else if (tabela?.cat) {
+        // A categoria do banco fica à direita dos valores e não faz parte da descrição
+        const itens = l.itens.filter(i => i.x < tabela.cat.x0 - l.h);
+        if (!itens.length) continue;
+        if (itens.length < l.itens.length) l = montar({ ...l, itens });
+      }
       const n = norm(l.t);
-      if (eCabecalho(l)) { tabela = {}; colunas = null; ultimo = null; }
+      if (lin === l && eCabecalho(l)) { colunas = null; ultimo = null; }
       if (!tabela) continue;
       // Cabeçalho com colunas separadas de débito e crédito
       const deb = /DEBITOS?\b/.exec(n), cre = /CREDITOS?\b/.exec(n), dt = dataInicial(l.t);
       if (!dt && deb && cre && n.length < 160 && !valoresFinais(l, 0).length) {
-        colunas = { d: l.pos[deb.index + deb[0].length - 1], c: l.pos[cre.index + cre[0].length - 1] }; ultimo = null; continue;
+        colunas = { d: coluna(l, /DEBITOS?\b/), c: coluna(l, /CREDITOS?\b/) }; ultimo = null; continue;
       }
       if (/SALDO\b.{0,14}\b(INICIAL|ANTERIOR)/.test(n)) {
         const v = valoresFinais(l, 0).pop();
@@ -138,8 +156,8 @@
         let ini = dt.n; const dv = dataInicial(l.t.slice(ini)); if (dv) ini += dv.n;
         const desc = l.t.slice(ini, vs[0].i).replace(/\s+/g, ' ').replace(/[€|]/g, '').trim();
         if (/^(SALDO|TOTAL|A TRANSPORTAR|TRANSPORTE)\b/.test(norm(desc))) { ultimo = null; continue; }
-        rows.push(ultimo = { dt, vs, desc, seccao, colunas, y: l.y, h: l.h, p: l.p, x: l.pos[ini], cont: 0 });
-      } else if (ultimo && !dt && ultimo.cont < 2 && !/\d[.,]\d{2}\b/.test(l.t) && l.p === ultimo.p && ultimo.y - l.y < l.h * 1.9 * (ultimo.cont + 1)
+        rows.push(ultimo = { saldos: tabela.saldos || 1, dt, vs, desc, seccao, colunas, y: l.y, h: l.h, p: l.p, x: l.pos[ini], cont: 0 });
+      } else if (ultimo && !dt && ultimo.cont < (tabela.cat ? 6 : 2) && !/\d[.,]\d{2}\b/.test(l.t) && l.p === ultimo.p && ultimo.y - l.y < l.h * 1.9 * (ultimo.cont + 1)
         && Math.abs(l.pos[0] - ultimo.x) < l.h * 1.2 && !/PAGINA|SALDO|IBAN|TOTAL/.test(n)) {
         ultimo.desc += ' ' + l.t.trim(); ultimo.cont++;
       } else ultimo = null;
@@ -169,7 +187,9 @@
     // Valor e saldo. Com dois valores, o último é o saldo.
     for (const r of ok) {
       const comSaldo = r.vs.length >= 2;
-      const s = comSaldo ? r.vs[r.vs.length - 1] : null, v = comSaldo ? r.vs[r.vs.length - 2] : r.vs[0];
+      // Com saldo contabilístico e disponível, conta o primeiro
+      const ns = r.vs.length > r.saldos ? r.saldos : 1;
+      const s = comSaldo ? r.vs[r.vs.length - ns] : null, v = comSaldo ? r.vs[r.vs.length - ns - 1] : r.vs[0];
       r.saldo = s && (s.sinal < 0 ? -s.c : s.c);
       r.v = v; r.c = v.c;
       // "LOJA 12 345.00" pode ser 12 345,00 ou 345,00: o saldo decide
@@ -193,7 +213,7 @@
         const dif = r.saldo - antes, c = bate(r, dif);
         if (c != null && dif !== 0) { r.c = c; sinal = Math.sign(dif); r.certo = true; } else if (r.c !== 0) { falhas++; r.falha = true; }
       }
-      if (!sinal && r.colunas) sinal = Math.abs(r.v.x - r.colunas.d) < Math.abs(r.v.x - r.colunas.c) ? -1 : 1;
+      if (!sinal && r.colunas) sinal = distancia(r.v, r.colunas.d) < distancia(r.v, r.colunas.c) ? -1 : 1;
       if (!sinal && haNeg) sinal = 1;
       if (!sinal) { sinal = -1; r.duvida = true; duvidas++; }
       r.sinal = sinal;

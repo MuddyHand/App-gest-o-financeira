@@ -87,3 +87,12 @@ test('Millennium online: cabeçalho em duas linhas, DD/MM/AAAA e coluna Montante
     eq(r.linhas.map(l => [l.d, l.t, l.v]), [['2026-12-30', 'd', 1500], ['2026-12-30', 'd', 10000], ['2026-01-05', 'r', 110000]]);
   }
 });
+
+test('CGD online: débito e crédito à esquerda, dois saldos, categoria e descrição em várias linhas', async () => {
+  for (const nome of [true, false]) {
+    const r = await ler(F.cgdOnline({ nome }));
+    eq([r.banco, r.avisos], ['CGD', []]);
+    eq(r.linhas.map(l => [l.d, l.t, l.v, l.n]), [['2026-12-30', 'd', 1415, 'LOJA INVENTADA DE TESTE'], ['2026-12-30', 'd', 102290, 'MOVEIS EXEMPLO'], ['2026-12-23', 'r', 150000, 'ORDENADO EXEMPLO'], ['2026-12-22', 'd', 100, 'CAFE']]);
+    eq(r.saldo, { v: 98585, d: '2026-12-30' });
+  }
+});

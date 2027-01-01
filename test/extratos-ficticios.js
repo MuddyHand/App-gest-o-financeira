@@ -74,4 +74,16 @@ function bcpOnline({ nome = true } = {}) {
   return pdf([[{ y: 30, cols: [[20, nome ? 'Millennium bcp' : 'Movimentos']] }, { y: 90, cols: [[20, 'Data de']] }, { y: 95, cols: [[125, 'Data valor'], [195, 'Descrição'], [500, 'Montante', 1], [560, 'Saldo', 1]] }, { y: 100, cols: [[20, 'lançamento']] },
     ...linhasDe(115, l)]]);
 }
-module.exports = { bcpOnline, montepioRecente, cgd, montepio, bcp, pdf, MOV_CGD };
+// Movimentos online da CGD: valores alinhados à esquerda, dois saldos, categoria e descrições em várias linhas
+function cgdOnline({ nome = true } = {}) {
+  const l = [['30-12-2026', '29-12-2026', ['LOJA', 'INVENTADA', 'DE TESTE'], -1415, 98585, ['COMPRAS']], ['30-12-2026', '28-12-2026', ['MOVEIS', 'EXEMPLO'], -102290, 100000, ['OUTRAS', 'DESPESAS']],
+    ['23-12-2026', '23-12-2026', ['ORDENADO', 'EXEMPLO'], 150000, 202290, ['RECEITAS']], ['22-12-2026', '22-12-2026', ['CAFE'], -100, 52290, ['COMPRAS']]];
+  const linhas = [];
+  for (const [d, dv, n, v, s, c] of l) for (let i = 0; i < Math.max(n.length, c.length); i++)
+    linhas.push({ cols: [...(i ? [] : [[10, d], [80, dv], [v < 0 ? 220 : 290, pt(Math.abs(v))], [426, pt(s), 1], [430, pt(s)]]), ...(n[i] ? [[150, n[i]]] : []), ...(c[i] ? [[500, c[i]]] : [])] });
+  // Cada linha seguinte fica 11 pontos abaixo e cada movimento 30 abaixo do anterior
+  let yy = 90; for (const x of linhas) { yy += x.cols.length > 4 ? 30 : 11; x.y = yy; }
+  return pdf([[{ y: 30, cols: [[10, nome ? 'Caixa Geral de Depósitos' : 'Movimentos']] }, { y: 90, cols: [[10, 'Data mov.'], [80, 'Data valor'], [150, 'Descrição'], [220, 'Débito'], [290, 'Crédito'], [360, 'Saldo'], [430, 'Saldo'], [500, 'Categoria']] },
+    { y: 100, cols: [[360, 'contabilístico'], [430, 'disponível']] }, ...linhas]]);
+}
+module.exports = { cgdOnline, bcpOnline, montepioRecente, cgd, montepio, bcp, pdf, MOV_CGD };

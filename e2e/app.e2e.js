@@ -37,6 +37,11 @@ async function abrir() {
   assert.match(await p.inputValue('#rel'), /SALDO INICIAL/); assert.doesNotMatch(await p.inputValue('#rel'), /NETFLIX/);
   await p.click('#drel [data-fechar]'); await p.click('#drev [data-fechar]'); await aviso('não foi introduzido');
 
+  // Os formatos online dos três bancos entram sem pedir confirmação
+  await p.setInputFiles('#ficheiros', [pdf('o1.pdf', F.cgdOnline()), pdf('o2.pdf', F.montepioRecente()), pdf('o3.pdf', F.bcpOnline())]);
+  assert.match(await aviso('introduzido'), /^10 movimentos introduzidos/);
+  await p.click('#anular'); await aviso('Anulado');
+
   // Sem rede: nem a página nem a sessão conseguem chegar à internet
   assert.equal(await p.evaluate(() => fetch('https://example.com').then(() => 'ligou', () => 'recusado')), 'recusado');
   assert.equal(await app.evaluate(({ session }) => session.defaultSession.fetch('https://example.com').then(() => 'ligou', () => 'recusado')), 'recusado');
