@@ -99,12 +99,12 @@
   };
 
   // ---- Banco ----
+  const procura = t =>
+    /ACTIVO ?BANK|ACTVPTPL/.test(t) ? 'ActivoBank' :
+    /CGDIPTPL|CAIXA GERAL DE DEPOSITOS|CAIXADIRECTA|PT50 ?0035/.test(t) ? 'CGD' :
+    /MPIOPTPL|BANCO MONTEPIO|CAIXA ECONOMICA MONTEPIO|MONTEPIO GERAL|NET24|PT50 ?0036/.test(t) ? 'Banco Montepio' :
+    /BCOMPTPL|MILLENNIUM|MILLENIUM|BANCO COMERCIAL PORTUGUES|PT50 ?0033/.test(t) ? 'Millennium bcp' : null;
   function banco(linhas, cabecalhos) {
-    const procura = t =>
-      /ACTIVOBANK|ACTVPTPL/.test(t) ? 'ActivoBank' :
-      /CGDIPTPL|CAIXA GERAL DE DEPOSITOS|CAIXADIRECTA|PT50 ?0035/.test(t) ? 'CGD' :
-      /MPIOPTPL|BANCO MONTEPIO|CAIXA ECONOMICA MONTEPIO|MONTEPIO GERAL|NET24|PT50 ?0036/.test(t) ? 'Banco Montepio' :
-      /BCOMPTPL|MILLENNIUM|MILLENIUM|BANCO COMERCIAL PORTUGUES|PT50 ?0033/.test(t) ? 'Millennium bcp' : null;
     // Fora das linhas de movimentos, para uma transferência "para o Montepio" não enganar
     const t = linhas.filter(l => !dataInicial(l.t)).map(l => norm(l.t));
     return procura(t.slice(0, 40).join('\n')) || procura(t.join('\n')) || (
@@ -236,8 +236,9 @@
   // ---- Relatório partilhável: só a forma do documento ----
   const FIXAS = new Set(('DATA DATAS MOV MOVIMENTO MOVIMENTOS VALOR VALORES LANC LANCAMENTO DESCRICAO DESCRITIVO IMPORTANCIA MONTANTE DEBITO DEBITOS CREDITO CREDITOS SALDO ' +
     'INICIAL ANTERIOR FINAL CONTABILISTICO CONT DISPONIVEL TRANSPORTAR TRANSPORTE TOTAL EXTRATO EXTRACTO COMBINADO INTEGRADO CONSULTA PERIODO PAGINA EUR CONTA DE DO DA A ATE').split(' '));
+  const esconder = s => s.replace(/[\p{L}\p{M}]+|\p{N}/gu, w => /^\p{N}$/u.test(w) ? '9' : FIXAS.has(norm(w)) ? w : 'A'.repeat(Math.min(w.length, 12)));
   const mascarar = linhas => linhas.slice(0, 400).map(l => `p${l.p} y${Math.round(l.y)} | ` + [...l.itens].sort((a, b) => a.x - b.x).map(i =>
-    `[${Math.round(i.x)}-${Math.round(i.x2)}] ` + i.s.replace(/[\p{L}\p{M}]+|\p{N}/gu, w => /^\p{N}$/u.test(w) ? '9' : FIXAS.has(norm(w)) ? w : 'A'.repeat(Math.min(w.length, 12)))).join('  ')).join('\n');
+    `[${Math.round(i.x)}-${Math.round(i.x2)}] ` + esconder(i.s)).join('  ')).join('\n');
 
-  globalThis.Extratos = { interpretar, linhasDoPdf, montar, mascarar, ler: async (bytes, pdfjs) => { const l = await linhasDoPdf(bytes, pdfjs); return { ...interpretar(l), relatorio: () => mascarar(l) }; } };
+  globalThis.Extratos = { interpretar, linhasDoPdf, montar, mascarar, esconder, procurarBanco: procura, ler: async (bytes, pdfjs) => { const l = await linhasDoPdf(bytes, pdfjs); return { ...interpretar(l), relatorio: () => mascarar(l) }; } };
 })();

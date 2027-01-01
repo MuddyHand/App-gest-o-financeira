@@ -81,7 +81,10 @@
   }
 
   // Contas sempre disponíveis nos movimentos escritos à mão
-  const CONTAS = ['CGD', 'Banco Montepio', 'Millennium bcp', 'Dinheiro'], conta = m => m.b || m.ct || '';
+  const CONTAS = ['CGD', 'Banco Montepio', 'Millennium bcp', 'ActivoBank', 'Dinheiro'], conta = m => m.b || m.ct || '';
+  // O mesmo banco escrito de outra maneira (Activo Bank, ActivoBank, Ativobank) é a mesma conta: fica o nome já em uso
+  const chaveConta = s => norm(s).replace(/[^A-Z0-9]/g, '').replace('ACTIVO', 'ATIVO');
+  const mesmaConta = (nome, emUso) => emUso.find(x => chaveConta(x) === chaveConta(nome)) || nome;
   /* Cruza as linhas de um extrato com o que já existe.
      Um extrato lista o dia completo, por isso basta contar: se já há N movimentos do mesmo banco,
      dia e valor, só entram os que passarem de N. Os escritos à mão (sem b) ligam-se até 3 dias, se não
@@ -154,5 +157,5 @@
     ...movs.map(m => [m.d, m.t === 'r' ? 'Receita' : 'Despesa', (m.t === 'd' ? '-' : '') + (m.v / 100).toFixed(2).replace('.', ','),
       ...[nomeCat(m.c), m.n, conta(m)].map(csvCampo)].join(';'))].join('\r\n');
 
-  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, norm, chave, lerValor, transferencia, iso, diaNum, valida, somaMes, CONTAS, conta, criarAdivinho, cruzar, acharPares, candidatos, entreContas, totais, intervalos, acumulado, paraCsv };
+  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, norm, chave, lerValor, transferencia, iso, diaNum, valida, somaMes, CONTAS, conta, mesmaConta, criarAdivinho, cruzar, acharPares, candidatos, entreContas, totais, intervalos, acumulado, paraCsv };
 })();

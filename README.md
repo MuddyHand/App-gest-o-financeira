@@ -1,11 +1,11 @@
 # Gestão financeira
 
-App para Windows que lê extratos bancários em PDF e lança os movimentos sozinha, com categoria. Os dados ficam num ficheiro cifrado no computador e a app não usa a internet.
+App para Windows que lê extratos bancários em PDF e Excel e lança os movimentos sozinha, com categoria. Os dados ficam num ficheiro cifrado no computador e a app não usa a internet.
 
 ## Usar
 
 1. Corre `Gestao-Financeira-Instalar.exe`. Não pede permissões de administrador e cria um atalho no ambiente de trabalho.
-2. Carrega em **Inserir extratos em PDF** ou arrasta os ficheiros para a janela.
+2. Carrega em **Inserir extratos** ou arrasta os ficheiros para a janela.
 
 O instalador não tem assinatura digital paga, por isso o Windows pode avisar que o editor é desconhecido.
 
@@ -18,6 +18,7 @@ Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de 
 - Nas transferências a app pergunta uma a uma, porque a mesma pessoa pode corresponder a coisas diferentes. Editar um movimento só muda esse, a não ser que peças para aplicar aos outros.
 - Em **Movimentos**, "Selecionar" permite apagar vários de uma vez, ou todos os que passam nos filtros.
 - Transferências entre dois dos teus bancos não contam como despesa nem receita.
+- O ActivoBank entra em Excel (`.xlsx`, `.xls` ou `.csv`), com as colunas Data Lanc., Data Valor, Descrição, Valor e Saldo. Se o ficheiro não disser o banco, a app pergunta a conta. Macros, fórmulas e ligações do ficheiro nunca correm.
 - PDFs digitalizados (imagem) não são lidos.
 
 **Os formatos foram testados só com extratos inventados**, feitos a partir de exemplos do aspeto das tabelas. Se um extrato não for bem lido, a app cria um relatório em que letras e números são trocados por A e 9.

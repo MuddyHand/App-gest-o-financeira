@@ -225,3 +225,24 @@ test('conta dos movimentos à mão: saldo, extrato da mesma conta sem duplicar, 
   eq(P.saldos(im, [], ms).map(x => [x.b, x.v, x.depois]), [['CGD', 0, 2], ['Dinheiro', null, 0]]); eq(P.saldos(im, [{ b: 'Dinheiro', v: 2000, d: '2026-12-05' }], ms)[1].v, 1500);
   eq(L.paraCsv([m('1', 'Dinheiro')], x => x || '').split(';').at(-1), 'Dinheiro');
 });
+require('../app/folhas.js'); const H = globalThis.Folhas, bytes = s => new TextEncoder().encode(s);
+const AB = [['2026-02-10', 1234, 'd'], ['2026-02-11', 777, 'd'], ['2026-02-11', 44, 'd'], ['2026-02-14', 125000, 'r']], resumoAB = r => [r.fiavel, r.sugestao, r.banco, r.saldo, r.linhas.map(l => [l.d, l.v, l.t])], certoAB = [true, 'ActivoBank', null, { v: 140195, d: '2026-02-14' }, AB];
+const CAB = ['Data Lanc.', 'Data Valor', 'Descrição', 'Valor', 'Saldo'], linhasAB = [['10/02/2026', '10/02/2026', 'COMPRA "A"; B', '-12,34', '160,16'], ['11/02/2026', '11/02/2026', 'CAFÉ', '-7,77', '152,39'], ['11/02/2026', '11/02/2026', 'CUSTO', '-0,44', '151,95'], ['14/02/2026', '15/02/2026', 'TRF', '1.250,00', '1.401,95']];
+test('ActivoBank em Excel: .xlsx e .xls, com datas e números do Excel', async () => {
+  for (const n of ['ab.xlsx', 'ab.xls']) { const r = await H.ler(new Uint8Array(fs.readFileSync(path.join(__dirname, n)))); eq(resumoAB(r), certoAB); eq(r.linhas[1].n, 'COMPRA CAFÉ INVENTADO'); const t = r.relatorio(); eq([/Saldo/.test(t), /INVENTADO|CONTINENTE|[0-8]{3}/.test(t)], [true, false]); }
+});
+test('ActivoBank em texto: CSV, HTML e XML com nome .xls, ordem inversa e linhas fora da tabela', async () => {
+  const cel = s => `"${s.replace(/"/g, '""')}"`, csv = (l, s) => l.map(x => x.map(cel).join(s)).join('\r\n'), html = l => `<html><table><tr><td>Conta&nbsp;X</td></tr>${l.map(x => `<tr>${x.map(c => `<td class=a>${c.replace('É', '&Eacute;')}</td>`).join('')}</tr>`).join('')}</table></html>`;
+  const todos = [['Conta', '123'], [], CAB, ...linhasAB, ['', '', 'Total', '1.229,45', '']], inv = [CAB, ...[...linhasAB].reverse()];
+  for (const b of [bytes(csv(todos, ';')), bytes(csv(inv, '\t')), new Uint8Array(Buffer.from(csv(inv, ';'), 'latin1')), bytes(html(todos)), new Uint8Array(Buffer.from('\ufeff' + csv(todos, ','), 'utf16le'))]) { const r = await H.ler(b); eq([resumoAB(r).slice(0, 4), r.linhas.map(l => [l.d, l.v, l.t])], [certoAB.slice(0, 4), AB]); eq(r.linhas.find(l => l.v === 777).n, 'CAFÉ'); }
+  const xml = `<?xml version="1.0"?><Workbook xmlns:ss="x"><Worksheet ss:Name="F"><Table>${[CAB, ...linhasAB].map(l => `<Row>${l.map(c => `<Cell><Data ss:Type="String">${c}</Data></Cell>`).join('')}</Row>`).join('')}</Table></Worksheet></Workbook>`; eq(resumoAB(await H.ler(bytes(xml))), certoAB);
+});
+test('Excel: saldo que não bate, sem tabela, valores por ler, banco no ficheiro, com palavra-passe ou estragado', async () => {
+  const f = l => [{ nome: '', linhas: l }], mau = H.interpretar(f([CAB, linhasAB[0], linhasAB[2]])); eq([mau.fiavel, mau.linhas[1].duvida], [false, true]);
+  eq(H.interpretar(f([['a', 1]])).linhas, []); eq(H.interpretar(f([CAB, linhasAB[0], ['11/02/2026', '', 'x', '7,7,7', '1']])).fiavel, false); eq(H.interpretar(f([CAB, linhasAB[0], ['31/02/2026', '', 'x', '1', '1']])).fiavel, false);
+  eq(H.interpretar(f([['ActivoBank'], CAB, ...linhasAB])).banco, 'ActivoBank'); eq(H.interpretar(f([CAB, [...linhasAB[0].slice(0, 2), 'TRF PARA CGD CAIXA GERAL DE DEPOSITOS', '-1', '1']])).banco, null);
+  eq(['-7,77', '1.234,56', '1,234.56', '1 234,5', '12.345', '12,34-', '−3', '1.2.3', 'abc', -0.44, 151.95].map(H.valor), [-777, 123456, 123456, 123450, 1234500, -1234, -300, null, null, -44, 15195]);
+  eq([H.data(46064), H.data(44602, true), H.data('2026-02-11T00:00:00'), H.data('3/1/26'), H.data('Total'), H.data('31/02/2026')], ['2026-02-11', '2026-02-11', '2026-02-11', '2026-01-03', null, false]);
+  for (const b of [new Uint8Array([0x50, 0x4b, 3, 4, 0]), new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, ...Array(600).fill(0)])]) await as.rejects(H.ler(b));
+  eq(L.mesmaConta('ActivoBank', ['CGD', 'Activo Bank']), 'Activo Bank'); eq(L.mesmaConta('ActivoBank', ['CGD']), 'ActivoBank');
+});

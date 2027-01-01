@@ -12,8 +12,8 @@
     "electron-builder": "26.18.0",
     "playwright-core": "1.66.1"
   },
-  "version": "1.9.0",
-  "description": "Gestão financeira pessoal: lê extratos bancários em PDF, só neste computador",
+  "version": "1.10.0",
+  "description": "Gestão financeira pessoal: lê extratos bancários em PDF e Excel, só neste computador",
   "author": "MuddyHand",
   "main": "main.js",
   "build": {

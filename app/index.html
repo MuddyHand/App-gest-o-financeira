@@ -18,9 +18,9 @@
   </div>
 </header>
 <main id="main"><p class="larg vazio">A abrir os teus dados…</p></main>
-<input type="file" id="ficheiros" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="ficheiros" accept=".pdf,.xlsx,.xlsm,.xls,.csv" multiple hidden>
 <input type="file" id="copia" accept=".cofre,.json" hidden>
-<div id="largar" hidden><p>Larga aqui os extratos em PDF</p></div>
+<div id="largar" hidden><p>Larga aqui os extratos em PDF ou Excel</p></div>
 <div id="aviso" role="status" hidden><span></span><button type="button" id="verrel" hidden>Ver relatório</button><button type="button" id="anular">Anular</button><button type="button" id="fecharaviso" aria-label="Fechar aviso">×</button></div>
 
 <dialog id="dmov" aria-labelledby="dmov-t">
@@ -89,13 +89,14 @@
 <dialog id="dmais" aria-labelledby="dmais-t"></dialog>
 <dialog id="drel" aria-labelledby="drel-t"><form method="dialog">
   <h2 id="drel-t">Relatório sem dados pessoais</h2>
-  <p>Mostra só a forma do PDF: letras e números foram trocados por A e 9. Ficam à vista apenas palavras fixas dos extratos, como "Saldo" ou "Débito". Lê-o antes de o partilhares: nada é enviado pela app.</p>
+  <p>Mostra só a forma do ficheiro: letras e números foram trocados por A e 9. Ficam à vista apenas palavras fixas dos extratos, como "Saldo" ou "Débito". Lê-o antes de o partilhares: nada é enviado pela app.</p>
   <textarea id="rel" rows="14" readonly aria-label="Relatório" wrap="off"></textarea>
   <div class="botoes"><span></span><button type="button" class="leve" data-fechar>Fechar</button><button type="button" class="forte" id="copiar">Copiar</button></div>
 </form></dialog>
 <script src="logica.js"></script>
 <script src="planos.js"></script>
 <script src="extratos.js"></script>
+<script src="folhas.js"></script>
 <script src="armazem.js"></script>
 <script src="exemplo.js"></script>
 <script src="icones.js"></script>
