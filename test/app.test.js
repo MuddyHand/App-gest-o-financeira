@@ -198,3 +198,4 @@ test('mapa de calor: áreas proporcionais, sem sobreposição e dentro do quadro
   eq([P.mapa([], 10, 10), P.mapa([{ v: 0 }], 10, 10), P.mapa([{ v: 5 }], 10, 20)], [[], [], [{ v: 5, x: 0, y: 0, w: 10, h: 20 }]]);
   eq([P.valor({ q: 1e6, pm: 120, pc: 100, cur: 'USD' }, { USD: { p: 1.2 } }).ganho, P.valor({ q: 1e6, pm: 120, cur: 'EUR' }, {}).ganho], [1667, null]);
 });
+test('categoria eliminada: as regras da app deixam de a usar', () => { eq([L.criarAdivinho([])('COMPRA LIDL', 'd').c, L.criarAdivinho([], new Set(['super']))('COMPRA LIDL', 'd').c], ['super', 'x']); });

@@ -20,9 +20,9 @@ function receber(d) {
   movs = Object.entries(d).filter(([k]) => /^m\d{4}-\d\d$/.test(k)).flatMap(([, v]) => limpos(v.movs).map(([id, m]) => ({ ...m, id })))
     .sort((a, b) => a.d === b.d ? (a.id < b.id ? 1 : -1) : a.d < b.d ? 1 : -1);
   const c = d.cats?.c || {};
-  const base = L.CATEGORIAS.map(x => ({ ...x, ob: globalThis.Planos.OBRIGATORIAS.has(x.id) ? 1 : 0, gr: globalThis.Planos.GRUPO_DE[x.id] || '', ...c[x.id] }));
+  const base = L.CATEGORIAS.map(x => ({ ...x, ob: globalThis.Planos.OBRIGATORIAS.has(x.id) ? 1 : 0, gr: globalThis.Planos.GRUPO_DE[x.id] || '', ...c[x.id] })).filter(x => !x.x);
   limite = c._total?.l || 0;
-  const extra = Object.entries(c).filter(([id, v]) => v?.nome && v.t && !L.CATEGORIAS.some(x => x.id === id)).map(([id, v]) => ({ id, ...v }));
+  const extra = Object.entries(c).filter(([id, v]) => v?.nome && v.t && !v.x && !L.CATEGORIAS.some(x => x.id === id)).map(([id, v]) => ({ id, ...v }));
   cats = [...base, ...extra];
   dic = limpos(d.dic?.r).map(([id, e]) => ({ ...e, id })).sort((a, b) => (a.n || a.o).localeCompare(b.n || b.o, 'pt'));
   imports = limpos(d.imports?.i).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.em < b.em ? 1 : -1);
@@ -37,6 +37,7 @@ async function iniciar() {
   seguranca = null; if (globalThis.disco && !problema) globalThis.disco.estado().then(async e => { seguranca = { hello: e.hello, pode: e.hello || await globalThis.disco.helloVer() }; if (ecra() === 'categorias') desenhar(); }).catch(() => {});
   desenhar();
 }
+const eliminadas = () => new Set(limpos(docs.cats?.c).filter(([, v]) => v.x).map(([id]) => id));
 const nomeCat = id => (cats.find(c => c.id === id) || L.ESPECIAIS.find(c => c.id === id))?.nome || 'Por categorizar';
 const campos = ({ id, ...m }) => ({ d: m.d, od: m.od || m.d, t: m.t, v: m.v, c: m.c, n: m.n, o: m.o || '', b: m.b || '', a: m.a || 0, g: m.g || '' });
 
@@ -93,7 +94,7 @@ async function importar(ficheiros) {
       if (!r.linhas.length) { if (r.temTexto) ultimoRel = r.relatorio; erros.push(r.temTexto ? `Não encontrei movimentos em ${f.name}.` : `${f.name} parece ser uma imagem digitalizada, sem texto para ler.`); continue; }
       let linhas = r.linhas, revisto = false;
       if (!r.fiavel || r.banco === 'Outro banco') { linhas = await rever(f.name, r); revisto = true; if (!linhas) { erros.push(`${f.name} não foi introduzido.`); continue; } }
-      const x = L.cruzar(linhas, movs, r.banco), g = novoId(), adivinha = L.criarAdivinho(dic);
+      const x = L.cruzar(linhas, movs, r.banco), g = novoId(), adivinha = L.criarAdivinho(dic, eliminadas());
       const novos = x.novas.map((l, i) => { const s = adivinha(l.n, l.t); return { id: g + i.toString(36).padStart(3, '0'), d: l.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: r.banco, c: s.c, a: s.e ? 2 : 1, g }; });
       novos.forEach(m => idsNovos.add(m.id));
       const ligados = x.ligadas.map(({ linha, mov }) => ({ ...mov, od: linha.d, o: linha.n, b: r.banco }));
@@ -467,7 +468,7 @@ $('fmov').onsubmit = async e => {
   if (!L.valida(d)) { $('f-data').focus(); return erro('Escolhe a data.'); }
   const t = $('f-r').checked ? 'r' : 'd'; let c = $('f-c').value; const n = $('f-n').value.trim();
   let a = emEdicao && emEdicao.c === c ? emEdicao.a : 0;
-  if (!emEdicao && c === L.SEM && n) { c = L.criarAdivinho(dic)(n, t).c; a = 1; }
+  if (!emEdicao && c === L.SEM && n) { c = L.criarAdivinho(dic, eliminadas())(n, t).c; a = 1; }
   const m = { ...(emEdicao || { id: novoId(), od: d, o: '', b: '', g: '' }), d, t, v, c, a, n: n || (c === L.SEM ? 'Sem descrição' : nomeCat(c)) };
   const novo = !emEdicao; const lembrar = !!m.o && $('f-l').checked; if (emEdicao && (lembrar || m.c !== emEdicao.c || m.n !== emEdicao.n)) m.a = lembrar ? 2 : 0;
   if (await guardarMov(emEdicao, m, lembrar)) { $('dmov').close(); if (novo) { mes = d.slice(0, 7); desenhar(); } } else erro('Não consegui guardar. Tenta outra vez.');
@@ -482,7 +483,7 @@ let catEd = null;
 function abrirCat(c) {
   if (!armazem) return avisar(problema || 'Os teus dados ainda estão a abrir.');
   catEd = c || null; $('dcat-t').textContent = c ? 'Editar categoria' : 'Nova categoria'; $('c-n').value = c?.nome || ''; $('c-l').value = c?.l ? campoEur(c.l) : '';
-  $('c-tipo').hidden = !!c; $(c?.t === 'r' ? 'c-r' : 'c-d').checked = true; $('c-lim').hidden = $('c-extra').hidden = c?.t === 'r'; $('c-g').innerHTML = op('', 'Sem grupo', c?.gr) + mais.grupos().map(g => op(g.id, g.nome, c?.gr)).join(''); $('c-ob').checked = !!c?.ob; $('c-ocultar').hidden = !c; $('c-ocultar').textContent = c?.o ? 'Voltar a mostrar' : 'Esconder'; $('c-erro').textContent = ''; $('dcat').showModal();
+  $('c-tipo').hidden = !!c; $(c?.t === 'r' ? 'c-r' : 'c-d').checked = true; $('c-lim').hidden = $('c-extra').hidden = c?.t === 'r'; $('c-g').innerHTML = op('', 'Sem grupo', c?.gr) + mais.grupos().map(g => op(g.id, g.nome, c?.gr)).join(''); $('c-ob').checked = !!c?.ob; $('c-ocultar').hidden = $('c-eliminar').hidden = !c; $('c-ocultar').textContent = c?.o ? 'Voltar a mostrar' : 'Esconder'; $('c-erro').textContent = ''; $('dcat').showModal();
 }
 $('c-d').onchange = $('c-r').onchange = () => $('c-lim').hidden = $('c-extra').hidden = $('c-r').checked;
 const guardarCat = (o, txt) => aplicar([['cats', 'c', catEd?.id || novoId(), o]], txt);
@@ -492,6 +493,7 @@ $('fcat').onsubmit = async e => {
   if (await guardarCat({ nome, t, l, o: catEd?.o || 0, ...(t === 'd' ? { gr: $('c-g').value, ob: $('c-ob').checked ? 1 : 0 } : {}) }, 'Categoria guardada.')) $('dcat').close();
 };
 $('c-ocultar').onclick = async () => { if (await guardarCat({ nome: catEd.nome, t: catEd.t, l: catEd.l || 0, o: catEd.o ? 0 : 1 }, catEd.o ? 'Categoria visível.' : 'Categoria escondida. Os movimentos mantêm-na.')) $('dcat').close(); };
+$('c-eliminar').onclick = () => { $('dcat').close(); mais.eliminarCat(catEd); };
 document.querySelectorAll('[data-fechar]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
 async function exportar(tipo) {
@@ -509,6 +511,8 @@ $('copia').onchange = async e => {
     let j = JSON.parse(await f.text());
     if (j.cofre) { const t = await globalThis.Entrada.copia(JSON.stringify(j)); if (t === null) return; j = { app: 'gestao-financeira', docs: JSON.parse(t) }; }
     if (j.app !== 'gestao-financeira' || !j.docs) throw 0;
+    // A cópia pode ter movimentos em categorias entretanto eliminadas: voltam a existir
+    for (const id of eliminadas()) if (!j.docs.cats?.c?.[id]?.x) mud.push(['cats', 'c', id, { x: null }]);
     for (const [doc, v] of Object.entries(j.docs)) {
       const campo = /^m\d{4}-\d\d$/.test(doc) ? 'movs' : { cats: 'c', imports: 'i', dic: 'r', grupos: 'g', objs: 'o', alertas: 'a', saldos: 's', inv: 'p' }[doc]; if (!campo) continue;
       if (doc === 'inv') for (const [m, x] of limpos(v.f)) { if (!/^[A-Z]{3}$/.test(m) || !(x.p > 0) || !L.valida(x.d)) throw 0; mud.push(['inv', 'f', m, { p: x.p, d: x.d }]); }

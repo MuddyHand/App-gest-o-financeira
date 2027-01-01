@@ -66,7 +66,8 @@
   /* Biblioteca: [{id, t, k, n, c, x, s}]. k é a chave do texto do banco; com x, basta o texto conter k.
      s diz que o utilizador escolheu aplicá-la sempre; sem isso (nem x), não se usa em transferências.
      O que está na biblioteca vale mais do que as regras da app. Devolve {c, n, e}: categoria, descrição e associação usada. */
-  function criarAdivinho(dic) {
+  // fora: categorias eliminadas, que as regras da app deixam de usar
+  function criarAdivinho(dic, fora = new Set()) {
     const exatas = new Map(dic.map(e => [e.t + e.k, e]));
     const contem = dic.filter(e => e.x).sort((a, b) => b.k.length - a.k.length);
     return (desc, t) => {
@@ -75,7 +76,7 @@
       if (e && transferencia(desc) && !e.s && !e.x) return { c: SEM, n: '', e: '' };
       if (e) return { c: e.c, n: e.n, e: e.id };
       const s = norm(desc);
-      return { c: (t === 'd' ? REGRAS_D : REGRAS_R).find(([, r]) => r.test(s))?.[0] ?? SEM, n: '', e: '' };
+      const c = (t === 'd' ? REGRAS_D : REGRAS_R).find(([, r]) => r.test(s))?.[0] ?? SEM; return { c: fora.has(c) ? SEM : c, n: '', e: '' };
     };
   }
 

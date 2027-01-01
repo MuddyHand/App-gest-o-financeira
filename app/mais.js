@@ -200,6 +200,20 @@ globalThis.criarMais = c => {
     }); $('k-n').focus();
   }
 
+  // Eliminar uma categoria nunca apaga movimentos: passam para outra, ou ficam por categorizar
+  function eliminarCat(k) {
+    const ms = c.movs.filter(m => m.c === k.id), regras = lista('dic', 'r').filter(e => e.c === k.id), al = lista('alertas', 'a').filter(a => a.alvo === 'c:' + k.id), dela = L.CATEGORIAS.some(x => x.id === k.id);
+    const tem = [ms.length && plural(ms.length, 'movimento', 'movimentos'), regras.length && plural(regras.length, 'associação na Biblioteca', 'associações na Biblioteca')].filter(Boolean).join(' e '), perde = [k.l && 'o limite mensal', al.length && plural(al.length, 'alerta', 'alertas')].filter(Boolean).join(' e ');
+    formulario({
+      titulo: `Eliminar ${k.nome}?`, botao: 'Eliminar',
+      campos: `${tem ? `<p>Tem ${tem}. Nenhum movimento é apagado.</p><label>Passar para<select id="k-c">${op(L.SEM, 'Por categorizar', '')}${c.cats.filter(x => x.t === k.t && x.id !== k.id && !x.o).map(x => op(x.id, x.nome, '')).join('')}</select></label>${regras.length ? '<p class="nota">Se escolheres "Por categorizar", as associações são apagadas.</p>' : ''}` : '<p>Não tem movimentos.</p>'}${perde ? `<p class="nota">Também se apaga ${perde} desta categoria.</p>` : ''}`,
+      guardar: async () => {
+        const para = $('k-c')?.value || L.SEM;
+        return gravar([...ms.map(m => ['m' + m.d.slice(0, 7), 'movs', m.id, { c: para }]), ...regras.map(e => ['dic', 'r', e.id, para === L.SEM ? null : { c: para }]), ...al.map(a => ['alertas', 'a', a.id, null]), ['cats', 'c', k.id, dela ? { x: 1, l: 0 } : null]], `${k.nome} eliminada.`);
+      },
+    });
+  }
+
   const ano = () => String(anoObj);
   const CLIQUES = {
     saldo: abrirSaldo, alerta: id => abrirAlerta(lista('alertas', 'a').find(a => a.id === id)), novoalerta: () => abrirAlerta(), para: h => c.irPara(h), tend: id => { vista.sel = id; desenhar(); $('tgraf').scrollIntoView({ block: 'nearest' }); },
@@ -210,7 +224,7 @@ globalThis.criarMais = c => {
     inv: id => abrirInv(posicoes().find(p => p.id === id)), novoinv: () => abrirInv(), precos: abrirPrecos, grupo: id => abrirGrupo(grupos().find(g => g.id === id)), novogrupo: () => abrirGrupo(),
   };
   return {
-    ecras: { objetivos, tendencias, investimentos }, depois() { obsMapa.disconnect(); if ($('mapa')) { desenharMapa(); obsMapa.observe($('mapa')); } }, saldos, avisos, cartaoGrupos, grupos,
+    ecras: { objetivos, tendencias, investimentos }, depois() { obsMapa.disconnect(); if ($('mapa')) { desenharMapa(); obsMapa.observe($('mapa')); } }, saldos, avisos, eliminarCat, cartaoGrupos, grupos,
     clique(d) { for (const k in CLIQUES) if (k in d) { CLIQUES[k](d[k]); return true; } return false; },
     mudar(e) {
       if (e.id === 'tp' || e.id === 'tn') { if (e.id === 'tp') { vista.por = e.value; vista.sel = ''; } else vista.n = +e.value; desenhar(); return true; }
