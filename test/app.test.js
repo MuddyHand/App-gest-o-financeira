@@ -104,3 +104,9 @@ test('período: meses até dois anos, depois anos; acumulado soma por dia', () =
   eq([L.intervalos('2025-01-01', '2026-12-31').length, L.intervalos('2024-12-01', '2026-12-31')], [24, ['2024', '2025', '2026']]);
   eq(L.acumulado([{ d: '2026-01-02', v: 5 }, { d: '2026-01-01', v: 3 }, { d: '2026-01-02', v: 1 }], m => m.v), [{ d: '2026-01-01', v: 3 }, { d: '2026-01-02', v: 9 }]);
 });
+
+test('transferências: a associação antiga não decide a seguinte; só a escolhida para sempre', () => {
+  const e = { id: 'a', t: 'd', k: 'TRF PARA PESSOA X', n: 'Jantar', c: 'rest' }, c = d => L.criarAdivinho(d)('TRF PARA PESSOA X', 'd').c;
+  eq([c([e]), c([{ ...e, s: 1 }]), c([{ ...e, x: 1 }])], ['x', 'rest', 'rest']);
+  eq(L.criarAdivinho([{ ...e, k: 'COMPRA ZXPTO' }])('COMPRA ZXPTO', 'd').c, 'rest');
+});

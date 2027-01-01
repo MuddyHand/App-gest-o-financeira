@@ -298,7 +298,7 @@ function biblioteca() {
 }
 function listaDic() {
   const q = L.norm(filtro.d.trim()), v = dic.filter(e => !q || L.norm(`${e.n} ${e.o} ${e.k} ${nomeCat(e.c)}`).includes(q));
-  return v.map(e => `<div class="mov"><button type="button" data-dic="${esc(e.id)}">${I.categoria(e.c)}<span class="d">${esc(e.n || e.o)}</span><span class="val">${esc(nomeCat(e.c))}</span><small>${e.x ? 'Contém: ' : ''}${esc(e.k)} · ${e.t === 'r' ? 'Receita' : 'Despesa'}</small></button></div>`).join('') || '<p class="nota">Nada encontrado.</p>';
+  return v.map(e => `<div class="mov"><button type="button" data-dic="${esc(e.id)}">${I.categoria(e.c)}<span class="d">${esc(e.n || e.o)}</span><span class="val">${esc(nomeCat(e.c))}</span><small>${!e.s && !e.x && L.transferencia(e.k) ? 'Transferência, pergunta sempre · ' : ''}${e.x ? 'Contém: ' : ''}${esc(e.k)} · ${e.t === 'r' ? 'Receita' : 'Despesa'}</small></button></div>`).join('') || '<p class="nota">Nada encontrado.</p>';
 }
 const ecras = { resumo, movimentos, categorias, biblioteca }, ecra = () => ecras[location.hash.slice(1)] ? location.hash.slice(1) : 'resumo';
 function desenhar() {
@@ -348,23 +348,22 @@ $('procura').oninput = e => { filtro.q = e.target.value; mostrar = 200; if (ecra
 main.addEventListener('input', e => { if (e.target.id === 'qd') { filtro.d = e.target.value; $('listadic').innerHTML = listaDic(); } });
 main.addEventListener('change', e => {
   if (/^f[a-z]+$/.test(e.target.id)) return mudarFiltro(e.target.id, e.target.value);
-  const id = e.target.dataset.escolher; if (id) { const m = movs.find(x => x.id === id); guardarMov(m, { ...m, c: e.target.value, a: 2 }, true); }
+  const id = e.target.dataset.escolher; if (id) { const m = movs.find(x => x.id === id); guardarMov(m, { ...m, c: e.target.value, a: 0 }); }
 });
 /* Guarda uma associação na biblioteca e aplica-a aos movimentos com o mesmo texto que não foram mudados à mão.
    Junta tudo a mud e devolve quantos outros movimentos mudaram. */
-function associar(mud, e, fora) {
-  const id = e.id || dic.find(x => x.t === e.t && x.k === e.k)?.id || novoId(), ent = { t: e.t, k: e.k, o: e.o, n: e.n, c: e.c, x: e.x || 0 };
+function associar(mud, e, fora, soSem) {
+  const id = e.id || dic.find(x => x.t === e.t && x.k === e.k)?.id || novoId(), ent = { t: e.t, k: e.k, o: e.o, n: e.n, c: e.c, x: e.x || 0, s: 1 };
   mud.push(['dic', 'r', id, ent]);
   const g = L.criarAdivinho([...dic.filter(x => x.id !== id), { ...ent, id }]); let n = 0;
-  for (const m of movs) if (m.id !== fora && m.a && m.o && m.t === e.t && (m.c !== e.c || (e.n && m.n !== e.n)) && g(m.o, m.t).e === id) {
+  for (const m of movs) if (m.id !== fora && m.a && (!soSem || m.c === L.SEM) && m.o && m.t === e.t && (m.c !== e.c || (e.n && m.n !== e.n)) && g(m.o, m.t).e === id) {
     n++; mud.push(...mudaMov(m, { ...m, c: e.c, n: e.n || m.n, a: 2 }));
   }
   return n;
 }
 function guardarMov(antes, depois, lembrar) {
   const mud = mudaMov(antes, depois); let n = 0;
-  const mudou = antes && (antes.c !== depois.c || antes.n !== depois.n || antes.t !== depois.t);
-  if (lembrar && mudou && depois.c !== L.SEM && L.chave(depois.o)) {
+  if (lembrar && depois.c !== L.SEM && L.chave(depois.o)) {
     const ja = dic.find(x => x.t === depois.t && x.k === L.chave(depois.o));
     n = associar(mud, { ...ja, t: depois.t, k: L.chave(depois.o), o: depois.o, n: depois.n, c: depois.c }, depois.id);
   }
@@ -375,7 +374,7 @@ function guardarMov(antes, depois, lembrar) {
 let fila = [], respostas = 0, total = 0, aoAcabar = null;
 function perguntar(quais, resumo, fim) {
   const grupos = new Map();
-  for (const m of movs) if (m.c === L.SEM && quais(m)) { const k = L.chave(m.o) ? m.t + L.chave(m.o) : m.id; grupos.set(k, [...(grupos.get(k) || []), m.id]); }
+  for (const m of movs) if (m.c === L.SEM && quais(m)) { const k = L.chave(m.o) && !L.transferencia(m.o) ? m.t + L.chave(m.o) : m.id; grupos.set(k, [...(grupos.get(k) || []), m.id]); }
   fila = [...grupos.values()]; if (!fila.length) return false;
   respostas = 0; total = fila.length; aoAcabar = fim; $('aviso').hidden = true; $('p-res').textContent = resumo; mostrarPergunta(); $('dperg').showModal(); $('p-n').focus(); return true;
 }
@@ -388,7 +387,9 @@ function mostrarPergunta() {
   $('p-o').textContent = m.o || m.n; $('p-v').textContent = (m.t === 'r' ? '+' : '−') + eur(m.v);
   $('p-det').textContent = [m.b, dataCurta(m.d), ms.length > 1 ? `e mais ${ms.length - 1} com o mesmo texto` : ''].filter(Boolean).join(', ');
   $('p-n').value = m.o ? m.n : ''; $('p-c').innerHTML = `<option value="">Escolhe uma categoria</option>${opcoes(m.t, '', true)}<option value="+">Criar nova categoria…</option>`;
-  $('p-nova').hidden = true; $('p-nc').value = ''; $('p-lemb').hidden = !texto; $('p-l').checked = texto; $('p-erro').textContent = '';
+  $('p-nova').hidden = true; $('p-nc').value = ''; $('p-lemb').hidden = !texto; $('p-l').checked = texto && !L.transferencia(m.o);
+  const ult = texto && movs.find(x => x.id !== m.id && x.t === m.t && x.c !== L.SEM && L.chave(x.o) === L.chave(m.o));
+  $('p-ult').textContent = ult ? `Outro movimento com este texto, de ${dataCurta(ult.d)}: ${ult.n}, ${nomeCat(ult.c)}.` : ''; $('p-erro').textContent = '';
   if ($('dperg').open) { $('p-n').focus(); $('p-n').select(); }
 }
 $('p-c').onchange = () => { $('p-nova').hidden = $('p-c').value !== '+'; if ($('p-c').value === '+') $('p-nc').focus(); };
@@ -405,7 +406,7 @@ $('fperg').onsubmit = async e => {
     if (!ja) mud.push(['cats', 'c', c, { nome, t: m.t, l: 0, o: 0 }]);
   }
   const lembrar = L.chave(m.o) && $('p-l').checked;
-  if (lembrar) associar(mud, { t: m.t, k: L.chave(m.o), o: m.o, n, c }); else for (const x of ms) mud.push(...mudaMov(x, { ...x, n, c, a: 0 }));
+  if (lembrar) associar(mud, { t: m.t, k: L.chave(m.o), o: m.o, n, c }, '', true); else for (const x of ms) mud.push(...mudaMov(x, { ...x, n, c, a: 0 }));
   aGuardar = true; const ok = await aplicar(mud); aGuardar = false;
   if (!ok) return $('p-erro').textContent = 'Não consegui guardar. Tenta outra vez.';
   respostas++; fila.shift(); mostrarPergunta();
@@ -438,7 +439,7 @@ function abrirMov(m) {
   $('dmov-t').textContent = m ? 'Editar movimento' : 'Novo movimento'; $('f-apagar').hidden = !m; $('f-erro').textContent = '';
   $(m?.t === 'r' ? 'f-r' : 'f-d').checked = true; $('f-v').value = m ? campoEur(m.v) : ''; $('f-n').value = m?.n || '';
   const hoje = L.iso(new Date()); $('f-data').value = m?.d || (hoje.startsWith(mes) ? hoje : mes + '-01');
-  $('f-orig').textContent = m?.b ? `${m.b}: ${m.o}` : ''; $('f-lemb').hidden = !m?.o; $('f-l').checked = !!m?.o && m.a !== 0; preencherCats(m?.c || L.SEM); $('dmov').showModal(); if (!m) $('f-v').focus();
+  $('f-orig').textContent = m?.b ? `${m.b}: ${m.o}` : ''; $('f-lemb').hidden = !m?.o; $('f-l').checked = false; preencherCats(m?.c || L.SEM); $('dmov').showModal(); if (!m) $('f-v').focus();
 }
 $('f-d').onchange = $('f-r').onchange = () => preencherCats(L.SEM);
 $('fmov').onsubmit = async e => {
@@ -449,7 +450,7 @@ $('fmov').onsubmit = async e => {
   let a = emEdicao && emEdicao.c === c ? emEdicao.a : 0;
   if (!emEdicao && c === L.SEM && n) { c = L.criarAdivinho(dic)(n, t).c; a = 1; }
   const m = { ...(emEdicao || { id: novoId(), od: d, o: '', b: '', g: '' }), d, t, v, c, a, n: n || (c === L.SEM ? 'Sem descrição' : nomeCat(c)) };
-  const novo = !emEdicao; const lembrar = !!m.o && $('f-l').checked; if (emEdicao && (m.c !== emEdicao.c || m.n !== emEdicao.n)) m.a = lembrar ? 2 : 0;
+  const novo = !emEdicao; const lembrar = !!m.o && $('f-l').checked; if (emEdicao && (lembrar || m.c !== emEdicao.c || m.n !== emEdicao.n)) m.a = lembrar ? 2 : 0;
   if (await guardarMov(emEdicao, m, lembrar)) { $('dmov').close(); if (novo) { mes = d.slice(0, 7); desenhar(); } } else erro('Não consegui guardar. Tenta outra vez.');
 };
 $('f-apagar').onclick = async () => { if (await aplicar(mudaMov(emEdicao, null), 'Movimento apagado.')) $('dmov').close(); };

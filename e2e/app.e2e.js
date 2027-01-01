@@ -52,6 +52,18 @@ async function abrir() {
   await p.waitForSelector('#dperg[open]'); assert.match(await p.textContent('#p-res'), /^10 movimentos introduzidos/); await p.click('#dperg [data-fechar]'); await aviso('10 movimentos introduzidos');
   await p.click('#anular'); await aviso('Anulado');
 
+  // Duas transferências da mesma pessoa: pergunta uma a uma, e editar uma não muda a outra
+  await p.setInputFiles('#ficheiros', [pdf('trf.pdf', F.cgd({ movs: [['2026-10-05', 'TRF PARA PESSOA X', -1111], ['2026-10-12', 'TRF PARA PESSOA X', -2222]] }))]);
+  await p.waitForSelector('#dperg[open]'); assert.match(await titulo(), /1 de 2/); assert.equal(await p.isChecked('#p-l'), false);
+  await p.fill('#p-n', 'Jantar'); await p.selectOption('#p-c', 'rest'); await p.click('#fperg .forte'); await p.waitForFunction(() => /2 de 2/.test(document.querySelector('#dperg-t').textContent));
+  assert.match(await p.textContent('#p-ult'), /Jantar/); await p.fill('#p-n', 'Jantar'); await p.selectOption('#p-c', 'rest'); await p.click('#fperg .forte'); await aviso('2 respostas');
+  const linhas = () => p.locator('#lista .mov .d').allTextContents(), descer = () => p.locator('#lista .mov button').first().click();
+  await p.click('a[href="#movimentos"]'); await p.waitForSelector('#lista .mov'); assert.deepEqual(await linhas(), ['Jantar', 'Jantar']);
+  await descer(); assert.equal(await p.isChecked('#f-l'), false); await p.fill('#f-n', 'Prenda de Natal'); await p.selectOption('#f-c', 'compras'); await p.click('#fmov .forte'); await aviso('^Guardado');
+  assert.deepEqual(await linhas(), ['Prenda de Natal', 'Jantar']); assert.match(await p.textContent('#lista .mov:last-child small'), /Restaurantes/);
+  await p.click('a[href="#categorias"]'); await p.locator('[data-retirar]').first().click(); await aviso('retirado, com 2'); await p.click('a[href="#resumo"]');
+  await p.selectOption('#fm', '12');
+
   // Sem rede: nem a página nem a sessão conseguem chegar à internet
   assert.equal(await p.evaluate(() => fetch('https://example.com').then(() => 'ligou', () => 'recusado')), 'recusado');
   assert.equal(await app.evaluate(({ session }) => session.defaultSession.fetch('https://example.com').then(() => 'ligou', () => 'recusado')), 'recusado');

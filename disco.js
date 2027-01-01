@@ -4,6 +4,11 @@ function criarDisco(pasta) {
   const f = path.join(pasta, 'dados.json'), ant = path.join(pasta, 'dados-anterior.json');
   const tentar = p => { const t = fs.readFileSync(p, 'utf8'); const j = JSON.parse(t); if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('formato'); return t; };
   return {
+    // Cópia dos dados como estavam antes de cada versão nova da app
+    antesDaVersao(v) {
+      const c = path.join(pasta, `dados-antes-da-${v}.json`);
+      if (fs.existsSync(f) && !fs.existsSync(c)) fs.copyFileSync(f, c);
+    },
     ler() {
       if (!fs.existsSync(f) && !fs.existsSync(ant)) return '{}';
       try { return tentar(f); } catch {

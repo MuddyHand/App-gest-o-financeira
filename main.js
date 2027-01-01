@@ -33,6 +33,7 @@ else {
     session.defaultSession.webRequest.onBeforeRequest((d, ok) => ok({ cancel: !/^(file|blob|data|devtools):/.test(d.url) }));
     session.defaultSession.setPermissionRequestHandler((_, p, ok) => ok(p === 'clipboard-sanitized-write'));
     const disco = criarDisco(app.getPath('userData'));
+    try { disco.antesDaVersao(app.getVersion()); } catch { /* a cópia é uma segurança extra: a app abre na mesma */ }
     const daApp = e => { if (!e.senderFrame?.url.startsWith('file:')) throw new Error('origem recusada'); };
     ipcMain.handle('ler', e => { daApp(e); return disco.ler(); });
     ipcMain.handle('gravar', (e, t) => { daApp(e); return disco.gravar(t); });

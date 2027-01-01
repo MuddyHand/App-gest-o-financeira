@@ -14,6 +14,23 @@ jobs:
       - run: node node_modules/electron/install.js
       - run: npm test
       - run: npm run exe
+      - name: Instalar a versão 1.3.0, pôr dados e atualizar por cima
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git fetch --depth 1 origin 429a86840e24c9d6c5beae01296fb213501675de
+          git worktree add anterior FETCH_HEAD
+          Push-Location anterior
+          npm ci; if ($LASTEXITCODE) { exit 1 }
+          npm run exe; if ($LASTEXITCODE) { exit 1 }
+          Pop-Location
+          function Achar { (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Gestao Financeira.exe' | Select-Object -First 1).FullName }
+          Start-Process -Wait "anterior\dist\Gestao-Financeira-Instalar.exe" -ArgumentList '/S'
+          $env:GESTAO_EXE = Achar
+          node e2e/atualizar.e2e.js semear; if ($LASTEXITCODE) { exit 1 }
+          Start-Process -Wait "dist\Gestao-Financeira-Instalar.exe" -ArgumentList '/S'
+          $env:GESTAO_EXE = Achar
+          node e2e/atualizar.e2e.js verificar; if ($LASTEXITCODE) { exit 1 }
       - name: Instalar e usar a app instalada
         shell: pwsh
         run: |

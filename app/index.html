@@ -30,7 +30,7 @@
     <label>Valor em euros<input id="f-v" class="valor" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
     <label>Descrição<input id="f-n" autocomplete="off" maxlength="120"></label>
     <div class="dois"><label>Categoria<select id="f-c"></select></label><label>Data<input id="f-data" type="date"></label></div>
-    <p class="nota" id="f-orig"></p><label class="visto" id="f-lemb"><input type="checkbox" id="f-l"><span>Usar esta descrição e categoria sempre que o banco usar este texto</span></label><p class="erro" id="f-erro" role="alert"></p>
+    <p class="nota" id="f-orig"></p><label class="visto" id="f-lemb"><input type="checkbox" id="f-l"><span>Aplicar também aos outros movimentos com este texto, e aos próximos</span></label><p class="erro" id="f-erro" role="alert"></p>
     <div class="botoes"><button type="button" class="perigo" id="f-apagar">Apagar</button><span></span><button type="button" class="leve" data-fechar>Cancelar</button><button class="forte">Guardar</button></div>
   </form>
 </dialog>
@@ -62,6 +62,7 @@
   <label>Descrição<input id="p-n" autocomplete="off" maxlength="120"></label>
   <label>Categoria<select id="p-c"></select></label>
   <label id="p-nova" hidden>Nome da nova categoria<input id="p-nc" autocomplete="off" maxlength="40"></label>
+  <p class="nota" id="p-ult"></p>
   <label class="visto" id="p-lemb"><input type="checkbox" id="p-l"><span>Lembrar para os próximos movimentos com este texto</span></label>
   <p class="erro" id="p-erro" role="alert"></p>
   <div class="botoes"><button type="button" class="leve" data-fechar>Responder depois</button><span></span><button type="button" class="leve" id="p-saltar">Saltar</button><button class="forte">Guardar</button></div>

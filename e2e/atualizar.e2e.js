@@ -1,0 +1,27 @@
+// Atualização por cima: "semear" usa a versão antiga instalada, "verificar" a nova. Usa a pasta de dados verdadeira da app, só em máquinas de teste.
+const { _electron } = require('playwright-core'), assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), F = require('../test/extratos-ficticios.js');
+const fase = process.argv[2];
+(async () => {
+  if (!process.env.CI && !process.env.GESTAO_PASTA) throw new Error('Este teste mexe nos dados da app. Corre-o só no CI ou com GESTAO_PASTA.');
+  const app = await _electron.launch({ executablePath: process.env.GESTAO_EXE || require('electron'), args: [...(process.env.GESTAO_EXE ? [] : [process.env.GESTAO_APP || path.join(__dirname, '..')]), ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], timeout: 60000 });
+  const p = await app.firstWindow(); p.setDefaultTimeout(20000); await p.waitForSelector('[data-importar]');
+  const versao = await app.evaluate(({ app }) => app.getVersion()), ir = async (h, sel) => { await p.click(`a[href="#${h}"]`); await p.waitForSelector(sel); }, linhas = () => p.locator('#lista .mov .d').allTextContents();
+  const aviso = re => p.waitForFunction(r => { const a = document.querySelector('#aviso'); return !a.hidden && new RegExp(r).test(a.textContent); }, re);
+  if (fase === 'semear') {
+    assert.equal(versao, '1.3.0');
+    const f = path.join(os.tmpdir(), 'semente.pdf');
+    fs.writeFileSync(f, F.cgd({ movs: [['2026-12-02', 'COMPRA 11 LIDL', -900], ['2026-12-05', 'TRF PARA PESSOA X', -1111], ['2026-12-12', 'TRF PARA PESSOA X', -2222]] }));
+    await p.setInputFiles('#ficheiros', f); await p.waitForSelector('#dperg[open]');
+    await p.fill('#p-n', 'Jantar'); await p.selectOption('#p-c', 'rest'); await p.click('#fperg .forte'); await aviso('1 resposta');
+    await ir('movimentos', '#lista .mov'); assert.deepEqual(await linhas(), ['Jantar', 'Jantar', 'COMPRA 11 LIDL']);
+  } else {
+    assert.notEqual(versao, '1.3.0');
+    await ir('movimentos', '#lista .mov'); assert.deepEqual(await linhas(), ['Jantar', 'Jantar', 'COMPRA 11 LIDL']);
+    await p.locator('#lista .mov button').first().click(); await p.fill('#f-n', 'Prenda de Natal'); await p.selectOption('#f-c', 'compras'); await p.click('#fmov .forte'); await aviso('^Guardado');
+    assert.deepEqual(await linhas(), ['Prenda de Natal', 'Jantar', 'COMPRA 11 LIDL']);
+    await ir('biblioteca', '[data-dic]'); assert.equal(await p.locator('[data-dic]').count(), 1);
+    const pasta = await app.evaluate(({ app }) => app.getPath('userData')); assert.ok(fs.existsSync(path.join(pasta, `dados-antes-da-${versao}.json`)));
+  }
+  await app.close(); console.log('Tudo certo:', fase, versao);
+})().catch(e => { console.error(e); process.exit(1); });

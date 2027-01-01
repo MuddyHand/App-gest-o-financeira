@@ -60,7 +60,11 @@
   const valida = s => /^\d{4}-\d\d-\d\d$/.test(s) && new Date(diaNum(s) * 864e5).toISOString().slice(0, 10) === s;
   const somaMes = (ym, n) => { const [a, m] = ym.split('-').map(Number); return iso(new Date(a, m - 1 + n, 1)).slice(0, 7); };
 
-  /* Biblioteca: [{id, t, k, n, c, x}]. k é a chave do texto do banco; com x, basta o texto conter k.
+  // A mesma pessoa pode receber ou enviar dinheiro por motivos diferentes: uma transferência não se adivinha pela anterior
+  const transferencia = s => /\b(TRF|TRANSF\w*|MB ?WAY|MBWAY)\b/.test(norm(s));
+
+  /* Biblioteca: [{id, t, k, n, c, x, s}]. k é a chave do texto do banco; com x, basta o texto conter k.
+     s diz que o utilizador escolheu aplicá-la sempre; sem isso (nem x), não se usa em transferências.
      O que está na biblioteca vale mais do que as regras da app. Devolve {c, n, e}: categoria, descrição e associação usada. */
   function criarAdivinho(dic) {
     const exatas = new Map(dic.map(e => [e.t + e.k, e]));
@@ -68,6 +72,7 @@
     return (desc, t) => {
       const k = chave(desc); if (!k) return { c: SEM, n: '', e: '' };
       const e = exatas.get(t + k) || contem.find(e => e.t === t && ` ${k} `.includes(` ${e.k} `));
+      if (e && transferencia(desc) && !e.s && !e.x) return { c: SEM, n: '', e: '' };
       if (e) return { c: e.c, n: e.n, e: e.id };
       const s = norm(desc);
       return { c: (t === 'd' ? REGRAS_D : REGRAS_R).find(([, r]) => r.test(s))?.[0] ?? SEM, n: '', e: '' };
@@ -141,5 +146,5 @@
     ...movs.map(m => [m.d, m.t === 'r' ? 'Receita' : 'Despesa', (m.t === 'd' ? '-' : '') + (m.v / 100).toFixed(2).replace('.', ','),
       ...[nomeCat(m.c), m.n, m.b].map(csvCampo)].join(';'))].join('\r\n');
 
-  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, norm, chave, lerValor, iso, diaNum, valida, somaMes, criarAdivinho, cruzar, acharProprias, totais, intervalos, acumulado, paraCsv };
+  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, norm, chave, lerValor, transferencia, iso, diaNum, valida, somaMes, criarAdivinho, cruzar, acharProprias, totais, intervalos, acumulado, paraCsv };
 })();

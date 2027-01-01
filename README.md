@@ -15,6 +15,7 @@ Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de 
 
 - Repetir um extrato, ou inserir dois com dias em comum, não duplica movimentos.
 - Quando entra um movimento que a app não reconhece, pergunta a categoria e a descrição. A resposta fica na **Biblioteca** e é usada nos extratos seguintes.
+- Nas transferências a app pergunta uma a uma, porque a mesma pessoa pode corresponder a coisas diferentes. Editar um movimento só muda esse, a não ser que peças para aplicar aos outros.
 - Transferências entre dois dos teus bancos não contam como despesa nem receita.
 - PDFs digitalizados (imagem) não são lidos.
 
@@ -22,7 +23,7 @@ Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de 
 
 ## Dados
 
-Em `%LOCALAPPDATA%\Gestao Financeira Dados`: `dados.json` e a versão anterior, `dados-anterior.json`. O ficheiro não está cifrado. Desinstalar a app não o apaga.
+Em `%LOCALAPPDATA%\Gestao Financeira Dados`: `dados.json` e a versão anterior, `dados-anterior.json`. Ao abrir uma versão nova pela primeira vez, a app guarda também uma cópia dos dados como estavam. O ficheiro não está cifrado. Desinstalar a app não o apaga.
 
 Este repositório é público: nunca lhe juntes extratos ou cópias de segurança reais.
 
