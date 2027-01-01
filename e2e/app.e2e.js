@@ -27,7 +27,7 @@ async function abrir() {
   await p.waitForFunction(() => !/ZXPTO/.test(document.querySelector('#p-o').textContent) || !document.querySelector('#dperg').open);
   if (await p.locator('#dperg[open]').count()) await p.click('#dperg [data-fechar]');
   assert.match(await aviso('guardada'), /^1 resposta guardada/);
-  assert.match((await p.textContent('.dois-val')).replace(/\s/g, ' '), /Receitas1 501,04 €Despesas1 995,45 €/);
+  assert.match((await p.textContent('.numeros')).replace(/\s+/g, ' '), /1 995,45 €Saídas.*−494,41 €.*1 501,04 €Entradas/);
   await p.click('#fecharaviso'); await p.screenshot({ path: path.join(pasta, '1-resumo.png') });
   await p.setInputFiles('#ficheiros', tres);
   assert.match(await aviso('existia'), /^0 movimentos introduzidos.*17 já existiam/);
@@ -69,17 +69,23 @@ async function abrir() {
   await p.click('a[href="#movimentos"]'); await p.waitForSelector('#lista .mov'); assert.match(await p.textContent('#lista .mov'), /Explicações de matemática.*Filhos/s);
 
   // Página principal: período e filtros mudam os totais e os gráficos
-  await p.click('a[href="#resumo"]'); const val = async () => (await p.textContent('.total')).replace(/\s/g, ' '), nCol = () => p.locator('.col').count();
+  await p.click('a[href="#resumo"]'); const val = async () => (await p.textContent('.numeros b')).replace(/\s/g, ' '), nCol = () => p.locator('.col').count();
   await p.selectOption('#fp', 'ano'); assert.equal(await nCol(), 12); await p.waitForSelector('#svg path');
   await p.screenshot({ path: path.join(pasta, '6-ano.png'), fullPage: true });
   await p.selectOption('#fp', 'tudo'); assert.equal(await nCol(), 2);
   await p.selectOption('#ft', 'r'); assert.equal(await val(), '1 501,04 €');
   await p.selectOption('#fp', 'int'); await p.fill('#fde', '2026-12-28'); await p.fill('#fate', '2026-12-31'); assert.equal(await val(), '41,04 €');
   await p.selectOption('#ft', 'd'); await p.selectOption('#fc', 'super'); await p.selectOption('#fp', 'mes'); await p.selectOption('#fm', '12'); await p.selectOption('#fa', '2026'); assert.equal(await val(), '97,97 €');
-  await p.click('[data-limpar]'); await p.hover('#svg'); assert.match(await p.textContent('#dica'), /2026/);
+  // Limite mensal, calendário e procura
+  await p.click('[data-limpar]'); await p.click('[data-limite]'); await p.fill('#l-v', '1500'); await p.click('#flim .forte'); await aviso('Limite guardado');
+  assert.match((await p.textContent('.limites')).replace(/\s/g, ' '), /1 500,00 €Limite mensal507,95 €Acima do limite/);
+  await p.screenshot({ path: path.join(pasta, '7-orcamento.png') });
+  await p.click('[data-diacal="2026-12-05"]'); await p.waitForSelector('#lista .mov'); assert.equal(await p.locator('#lista .mov').count(), 2);
+  await p.fill('#procura', 'netflix'); await p.waitForFunction(() => document.querySelectorAll('#lista .mov').length === 1);
+  await p.click('a[href="#resumo"]'); await p.selectOption('#fp', 'mes'); await p.hover('#svg'); assert.match(await p.textContent('#dica'), /2026/);
   await p.click('a[href="#categorias"]'); await p.locator('[data-retirar]').last().click(); await aviso('retirado, com 8');
   await p.click('[data-editcat=super]'); await p.fill('#c-l', '20'); await p.click('#fcat .forte'); await aviso('Categoria guardada');
-  await p.click('a[href="#resumo"]'); await p.waitForSelector('.barra .mau');
+  await p.click('a[href="#resumo"]'); await p.waitForSelector('aside .mau');
   await app.close();
 
   fs.writeFileSync(path.join(pasta, 'dados.json'), 'x'); fs.writeFileSync(path.join(pasta, 'dados-anterior.json'), 'x');

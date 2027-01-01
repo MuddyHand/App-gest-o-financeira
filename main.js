@@ -14,7 +14,7 @@ app.commandLine.appendSwitch('proxy-server', 'direct://');
 let janela;
 function abrirJanela() {
   janela = new BrowserWindow({
-    width: 1200, height: 860, minWidth: 420, minHeight: 500, backgroundColor: '#00463c', title: 'Gestão financeira',
+    width: 1400, height: 900, minWidth: 420, minHeight: 500, backgroundColor: '#eff0f5', title: 'Gestão financeira',
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });

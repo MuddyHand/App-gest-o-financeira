@@ -30,4 +30,4 @@ Este repositório é público: nunca lhe juntes extratos ou cópias de seguranç
 
 `npm install`, `npm start` para abrir, `npm test` para as regras e a leitura, `npm run e2e` para a app completa, `npm run exe` para criar o instalador.
 
-O leitor de PDF é o pdf.js 4.10.38 (Apache 2.0), incluído em `app/vendor`.
+O leitor de PDF é o pdf.js 4.10.38 (Apache 2.0), incluído em `app/vendor`. O tipo de letra é o Figtree (OFL), em `app/fontes`. Os ícones foram desenhados para esta app.

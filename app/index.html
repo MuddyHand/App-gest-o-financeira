@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <title>Gestão financeira</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
 <header>
   <div class="larg topo">
-    <strong class="marca">Gestão financeira</strong>
+    <span class="marca"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0a66e8"/><path d="M9 17v6M16 9v14M23 13v10" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>Gestão financeira</span>
+    <input id="procura" type="search" placeholder="Procurar movimentos" aria-label="Procurar movimentos em todas as datas" autocomplete="off">
     <nav aria-label="Secções"><a href="#resumo">Resumo</a><a href="#movimentos">Movimentos</a><a href="#categorias">Categorias</a><a href="#biblioteca">Biblioteca</a></nav>
   </div>
 </header>
@@ -47,6 +48,13 @@
   <p class="erro" id="c-erro" role="alert"></p>
   <div class="botoes"><button type="button" class="perigo" id="c-ocultar">Esconder</button><span></span><button type="button" class="leve" data-fechar>Cancelar</button><button class="forte">Guardar</button></div>
 </form></dialog>
+<dialog id="dlim" aria-labelledby="dlim-t"><form method="dialog" id="flim" novalidate>
+  <h2 id="dlim-t">Limite mensal</h2>
+  <label>Quanto queres gastar, no máximo, por mês?<input id="l-v" class="valor" inputmode="decimal" autocomplete="off" placeholder="Sem limite"></label>
+  <p class="nota">Conta para todas as despesas. Podes também definir limites por categoria, na secção Categorias.</p>
+  <p class="erro" id="l-erro" role="alert"></p>
+  <div class="botoes"><span></span><button type="button" class="leve" data-fechar>Cancelar</button><button class="forte">Guardar</button></div>
+</form></dialog>
 <dialog id="dperg" aria-labelledby="dperg-t"><form method="dialog" id="fperg" novalidate>
   <p class="nota" id="p-res"></p>
   <h2 id="dperg-t">Que movimento é este?</h2>
@@ -80,6 +88,7 @@
 <script src="extratos.js"></script>
 <script src="armazem.js"></script>
 <script src="exemplo.js"></script>
+<script src="icones.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
