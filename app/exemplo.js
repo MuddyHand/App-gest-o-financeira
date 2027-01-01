@@ -1,0 +1,20 @@
+// Dados inventados para experimentar a app sem guardar nada.
+globalThis.dadosExemplo = (hoje) => {
+  const { somaMes, criarAdivinho } = globalThis.Logica, g = criarAdivinho([]), docs = { cats: { c: { super: { l: 28000 }, rest: { l: 9000 } } }, imports: { i: {} } };
+  const base = [[1, 'd', 65000, 'TRF RENDA CASA', 'CGD'], [3, 'd', 7240, 'DD EDP COMERCIAL', 'CGD'], [4, 'd', 6418, 'COMPRA CONTINENTE LISBOA', 'CGD'], [6, 'd', 4000, 'COMPRA NAVEGANTE METRO', 'Millennium bcp'],
+    [8, 'd', 1199, 'DD NETFLIX', 'Millennium bcp'], [9, 'd', 2350, 'COMPRA RESTAURANTE O PATIO', 'CGD'], [12, 'd', 8125, 'COMPRA PINGO DOCE ALVALADE', 'CGD'], [14, 'd', 3890, 'DD VODAFONE PORTUGAL', 'CGD'],
+    [17, 'd', 1845, 'COMPRA FARMACIA CENTRAL', 'Banco Montepio'], [19, 'd', 5230, 'COMPRA MERCADONA', 'Banco Montepio'], [20, 'd', 4575, 'COMPRA RESTAURANTE MARISOL', 'CGD'], [22, 'd', 2700, 'COMPRA QWERTY LDA', 'Millennium bcp'], [23, 'r', 148000, 'ORDENADO EMPRESA EXEMPLO', 'CGD'], [27, 'd', 3390, 'COMPRA CONTINENTE ONLINE', 'CGD']];
+  const ym = globalThis.Logica.iso(hoje).slice(0, 7);
+  for (let k = 6; k >= 1; k--) {
+    const mes = somaMes(ym, -k), movs = {};
+    base.forEach(([dia, t, v, n, b], i) => {
+      const d = `${mes}-${String(dia).padStart(2, '0')}`, x = i === 0 || i === 12 || i === 4 ? v : Math.round(v * (0.78 + ((i * 7 + k * 5) % 9) / 18));
+      movs['e' + i] = { d, od: d, t, v: x, n, o: n, b, c: g(n, t), a: 1, g: '' };
+    });
+    if (k === 3) movs.e90 = { d: mes + '-15', od: mes + '-15', t: 'd', v: 42900, n: 'COMPRA WORTEN FRIGORIFICO', o: 'COMPRA WORTEN', b: 'CGD', c: 'compras', a: 1, g: '' };
+    docs['m' + mes] = { movs };
+  }
+  const u = somaMes(ym, -1) + '-28';
+  docs.imports.i = { e1: { f: 'exemplo-cgd.pdf', b: 'CGD', q: 9, em: u, s: 184230, sd: u }, e2: { f: 'exemplo-montepio.pdf', b: 'Banco Montepio', q: 2, em: u, s: 51260, sd: u }, e3: { f: 'exemplo-bcp.pdf', b: 'Millennium bcp', q: 3, em: u, s: 32018, sd: u } };
+  return docs;
+};

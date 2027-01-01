@@ -1,0 +1,31 @@
+name: Instalador para Windows
+on: push
+permissions:
+  contents: read
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm test
+      - run: npm run exe
+      - name: Instalar e usar a app instalada
+        shell: pwsh
+        run: |
+          Start-Process -Wait "dist\Gestao-Financeira-Instalar.exe" -ArgumentList '/S'
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Gestao Financeira.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'A app não ficou instalada' }
+          $env:GESTAO_EXE = $exe.FullName
+          $env:GESTAO_FOTOS = "$PWD\fotos"
+          npm run e2e
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash dist\Gestao-Financeira-Instalar.exe -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with: { name: instalador, path: dist/Gestao-Financeira-Instalar.exe, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: fotos, path: fotos }

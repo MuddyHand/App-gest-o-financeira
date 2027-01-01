@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<title>Gestão financeira</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <div class="larg topo">
+    <strong class="marca">Gestão financeira</strong>
+    <nav aria-label="Secções"><a href="#resumo">Resumo</a><a href="#movimentos">Movimentos</a><a href="#categorias">Categorias</a></nav>
+  </div>
+</header>
+<main id="main"><p class="larg vazio">A abrir os teus dados…</p></main>
+<input type="file" id="ficheiros" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="copia" accept="application/json,.json" hidden>
+<div id="largar" hidden><p>Larga aqui os extratos em PDF</p></div>
+<div id="aviso" role="status" hidden><span></span><button type="button" id="verrel" hidden>Ver relatório</button><button type="button" id="anular">Anular</button><button type="button" id="fecharaviso" aria-label="Fechar aviso">×</button></div>
+
+<dialog id="dmov" aria-labelledby="dmov-t">
+  <form method="dialog" id="fmov" novalidate>
+    <h2 id="dmov-t">Novo movimento</h2>
+    <fieldset class="tipo"><legend class="so-leitor">Tipo</legend>
+      <label><input type="radio" name="t" id="f-d" value="d" checked><span>Despesa</span></label>
+      <label><input type="radio" name="t" id="f-r" value="r"><span>Receita</span></label></fieldset>
+    <label>Valor em euros<input id="f-v" class="valor" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+    <label>Descrição<input id="f-n" autocomplete="off" maxlength="120"></label>
+    <div class="dois"><label>Categoria<select id="f-c"></select></label><label>Data<input id="f-data" type="date"></label></div>
+    <p class="nota" id="f-orig"></p><p class="erro" id="f-erro" role="alert"></p>
+    <div class="botoes"><button type="button" class="perigo" id="f-apagar">Apagar</button><span></span><button type="button" class="leve" data-fechar>Cancelar</button><button class="forte">Guardar</button></div>
+  </form>
+</dialog>
+<dialog id="drev" aria-labelledby="drev-t"><form method="dialog" id="frev">
+  <h2 id="drev-t">Confirma este extrato</h2><div id="rev"></div>
+  <div class="botoes"><button type="button" class="leve" id="verrel2">Relatório sem dados pessoais</button><span></span><button type="button" class="leve" data-fechar>Não introduzir</button><button class="forte">Introduzir movimentos</button></div>
+</form></dialog>
+<dialog id="dcat" aria-labelledby="dcat-t"><form method="dialog" id="fcat" novalidate>
+  <h2 id="dcat-t">Categoria</h2>
+  <label>Nome<input id="c-n" autocomplete="off" maxlength="40"></label>
+  <fieldset class="tipo" id="c-tipo"><legend class="so-leitor">Tipo</legend>
+    <label><input type="radio" name="ct" id="c-d" value="d" checked><span>Despesa</span></label>
+    <label><input type="radio" name="ct" id="c-r" value="r"><span>Receita</span></label></fieldset>
+  <label id="c-lim">Limite por mês, em euros (opcional)<input id="c-l" inputmode="decimal" autocomplete="off" placeholder="Sem limite"></label>
+  <p class="erro" id="c-erro" role="alert"></p>
+  <div class="botoes"><button type="button" class="perigo" id="c-ocultar">Esconder</button><span></span><button type="button" class="leve" data-fechar>Cancelar</button><button class="forte">Guardar</button></div>
+</form></dialog>
+<dialog id="drel" aria-labelledby="drel-t"><form method="dialog">
+  <h2 id="drel-t">Relatório sem dados pessoais</h2>
+  <p>Mostra só a forma do PDF: letras e números foram trocados por A e 9. Ficam à vista apenas palavras fixas dos extratos, como "Saldo" ou "Débito". Lê-o antes de o partilhares: nada é enviado pela app.</p>
+  <textarea id="rel" rows="14" readonly aria-label="Relatório" wrap="off"></textarea>
+  <div class="botoes"><span></span><button type="button" class="leve" data-fechar>Fechar</button><button type="button" class="forte" id="copiar">Copiar</button></div>
+</form></dialog>
+<script src="logica.js"></script>
+<script src="extratos.js"></script>
+<script src="armazem.js"></script>
+<script src="exemplo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

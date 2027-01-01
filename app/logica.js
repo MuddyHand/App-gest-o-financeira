@@ -1,0 +1,125 @@
+// Regras de negócio, sem interface: valores, datas, categorias, repetidos e totais.
+// Valores sempre em cêntimos inteiros.
+(() => {
+  const CATEGORIAS = [
+    ['super', 'd', 'Supermercado'], ['casa', 'd', 'Casa e contas'], ['transp', 'd', 'Transportes'],
+    ['rest', 'd', 'Restaurantes e cafés'], ['saude', 'd', 'Saúde'], ['compras', 'd', 'Compras'],
+    ['lazer', 'd', 'Lazer e subscrições'], ['educ', 'd', 'Educação'], ['banco', 'd', 'Banco e impostos'],
+    ['creditos', 'd', 'Créditos e seguros'], ['levant', 'd', 'Levantamentos'], ['outd', 'd', 'Outras despesas'],
+    ['sal', 'r', 'Salário'], ['reemb', 'r', 'Reembolsos'], ['juros', 'r', 'Juros e rendimentos'], ['outr', 'r', 'Outras receitas'],
+  ].map(([id, t, nome]) => ({ id, t, nome }));
+  // Categorias que servem para os dois lados
+  const SEM = 'x', PROPRIAS = 'proprias';
+  const ESPECIAIS = [{ id: SEM, t: '', nome: 'Por categorizar' }, { id: PROPRIAS, t: '', nome: 'Entre contas próprias' }];
+
+  // Ordem importa: a primeira regra que acerta ganha
+  const REGRAS_D = [
+    ['rest', /UBER ?\*? ?EATS|GLOVO|BOLT ?FOOD|MC ?DONALD|BURGER|KFC|PIZZ|RESTAURANTE|\bCAFE|PASTELARIA|PADARIA|CERVEJARIA|STARBUCKS|TASCA|SUSHI/],
+    ['super', /CONTINENTE|MODELO|PINGO DOCE|\bLIDL|\bALDI\b|AUCHAN|MERCADONA|INTERMARCHE|MINIPRECO|SUPERMERCADO|\bSPAR\b|\bMEU SUPER|TALHO|FRUTARIA/],
+    ['saude', /FARMACIA|HOSPITAL|CLINICA|\bCUF\b|LUZ SAUDE|LUSIADAS|WELLS|DENTAL|DENTARIA|OPTICA|LABORATORIO/],
+    ['creditos', /SEGURO|FIDELIDADE|TRANQUILIDADE|ALLIANZ|GENERALI|OCIDENTAL|PRESTACAO|EMPRESTIMO|CREDITO HAB|COFIDIS|CETELEM|\bMGEN\b/],
+    ['casa', /\bRENDA\b|CONDOMINIO|\bEDP\b|ENDESA|GOLDENERGY|IBERDROLA|\bGALP (POWER|ENERGIA)|\bAGUAS?\b|\bEPAL\b|\bSMAS\b|\bNOS\b(?! ALIVE)|\bMEO\b|VODAFONE|\bNOWO\b|\bDIGI\b|LEROY|IKEA/],
+    ['transp', /\bGALP|REPSOL|\bBP\b|\bPRIO\b|CEPSA|COMBUST|\bUBER\b|\bBOLT\b|VIA ?VERDE|\bCP\b|COMBOIOS|METRO\b|CARRIS|\bSTCP\b|NAVEGANTE|ANDANTE|\bEMEL\b|ESTACION|PARQUE|PORTAGE|BRISA|FERTAGUS/],
+    ['lazer', /NETFLIX|SPOTIFY|DISNEY|\bHBO|YOUTUBE|PLAYSTATION|STEAM|CINEMA|GINASIO|FITNESS|HOTEL|BOOKING|AIRBNB|RYANAIR|EASYJET|\bTAP\b|TICKETLINE|PRIME VIDEO|APPLE COM|GOOGLE/],
+    ['educ', /ESCOLA|UNIVERSIDADE|PROPINA|COLEGIO|CRECHE|BERTRAND|LIVRARIA|UDEMY/],
+    ['compras', /WORTEN|\bFNAC|ZARA|PRIMARK|\bH ?& ?M\b|DECATHLON|SPORT ZONE|AMAZON|TEMU|SHEIN|ALIEXPRESS|PAYPAL|CORTE INGLES|RADIO POPULAR|\bCTT\b/],
+    ['banco', /COMISSAO|COM\. |MANUTENCAO|IMPOSTO|IMP\.? ?(DE )?SELO|I\.?S\.? |\bIVA\b|I\.V\.A|\bIMI\b|\bIUC\b|\bIRS\b|AUTORIDADE TRIB|PAG(AMENTO)?\.? ?(AO )?ESTADO|ANUIDADE|DESPESAS/],
+    ['levant', /LEVANTAMENTO|\bLEV\b|\bATM\b/],
+  ];
+  const REGRAS_R = [
+    ['sal', /ORDENADO|SALARIO|VENCIMENTO|REMUNERACAO|\bPENSAO/],
+    ['reemb', /REEMBOLSO|DEVOLUCAO|ESTORNO|\bIRS\b/],
+    ['juros', /JUROS|DIVIDENDO|RENDIMENTO/],
+  ];
+
+  const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  // Mesmo comerciante em dias diferentes dá a mesma chave: fora números, datas e pontuação
+  const chave = s => norm(s).split(/\s+/).filter(w => !/\d/.test(w)).join(' ').replace(/[^A-Z&]+/g, ' ').trim() || norm(s).trim();
+
+  function lerValor(txt) {
+    let s = String(txt).replace(/[€\s\u00a0]/g, '');
+    if (!/^\d[\d.,]*$/.test(s)) return null;
+    const v = s.lastIndexOf(','), p = s.lastIndexOf('.');
+    let dec = Math.max(v, p);
+    // "1.234" são milhares; "12.5" e "12,50" são decimais
+    if (dec >= 0 && s.length - dec - 1 === 3 && (s[dec] === '.' || s.split(',').length > 2)) dec = -1;
+    const int = (dec < 0 ? s : s.slice(0, dec)).replace(/[.,]/g, ''), frac = dec < 0 ? '' : s.slice(dec + 1);
+    if (frac.length > 2) return null;
+    const n = Number(int || 0) * 100 + Number(frac.padEnd(2, '0') || 0);
+    return Number.isSafeInteger(n) ? n : null;
+  }
+
+  const p2 = n => String(n).padStart(2, '0');
+  const iso = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const diaNum = s => { const [a, m, d] = s.split('-').map(Number); return Date.UTC(a, m - 1, d) / 864e5; };
+  const valida = s => /^\d{4}-\d\d-\d\d$/.test(s) && new Date(diaNum(s) * 864e5).toISOString().slice(0, 10) === s;
+  const somaMes = (ym, n) => { const [a, m] = ym.split('-').map(Number); return iso(new Date(a, m - 1 + n, 1)).slice(0, 7); };
+
+  // O que o utilizador já escolheu para o mesmo comerciante vale mais do que as regras
+  function criarAdivinho(movs) {
+    const aprendido = new Map();
+    for (const m of [...movs].sort((a, b) => a.d < b.d ? -1 : 1))
+      if (!m.a && m.c !== SEM) aprendido.set(m.t + chave(m.o || m.n), m.c);
+    return (desc, t) => {
+      const ja = aprendido.get(t + chave(desc));
+      if (ja) return ja;
+      const s = norm(desc);
+      return (t === 'd' ? REGRAS_D : REGRAS_R).find(([, r]) => r.test(s))?.[0] ?? SEM;
+    };
+  }
+
+  /* Cruza as linhas de um extrato com o que já existe.
+     Um extrato lista o dia completo, por isso basta contar: se já há N movimentos do mesmo banco,
+     dia e valor, só entram os que passarem de N. Os escritos à mão (sem banco) ligam-se até 3 dias. */
+  function cruzar(linhas, existentes, banco) {
+    const porChave = new Map(), manuais = existentes.filter(m => !m.b);
+    for (const m of existentes) if (m.b === banco) {
+      const k = m.od + m.t + m.v; porChave.set(k, [...(porChave.get(k) || []), m]);
+    }
+    const novas = [], repetidas = [], ligadas = [], pend = [];
+    // Primeiro as que batem certo também na descrição, para entrar a linha certa quando sobra uma
+    for (const l of linhas) {
+      const l2 = porChave.get(l.d + l.t + l.v), i = l2 ? l2.findIndex(m => chave(m.o) === chave(l.n)) : -1;
+      if (i >= 0) { l2.splice(i, 1); repetidas.push(l); } else pend.push(l);
+    }
+    for (const l of pend) {
+      const l2 = porChave.get(l.d + l.t + l.v);
+      if (l2?.length) { l2.shift(); repetidas.push(l); continue; }
+      let melhor = -1, dist = 4;
+      manuais.forEach((m, i) => {
+        const x = Math.abs(diaNum(m.d) - diaNum(l.d));
+        if (m.t === l.t && m.v === l.v && x < dist) { melhor = i; dist = x; }
+      });
+      if (melhor >= 0) ligadas.push({ linha: l, mov: manuais.splice(melhor, 1)[0] });
+      else novas.push(l);
+    }
+    return { novas, repetidas, ligadas };
+  }
+
+  // Transferência que sai de um banco e entra noutro não é despesa nem receita
+  function acharProprias(movs) {
+    const trf = movs.filter(m => m.a && m.b && /\bTRF|TRANSF/.test(norm(m.o)));
+    const ent = trf.filter(m => m.t === 'r'), ids = [];
+    for (const s of trf.filter(m => m.t === 'd')) {
+      const i = ent.findIndex(e => e.v === s.v && e.b !== s.b && Math.abs(diaNum(e.d) - diaNum(s.d)) <= 3);
+      if (i >= 0) ids.push(s.id, ent.splice(i, 1)[0].id);
+    }
+    return ids;
+  }
+
+  function totais(movs) {
+    const r = { rec: 0, des: 0, cats: {} };
+    for (const m of movs) {
+      if (m.c === PROPRIAS) continue;
+      if (m.t === 'r') r.rec += m.v; else { r.des += m.v; r.cats[m.c] = (r.cats[m.c] || 0) + m.v; }
+    }
+    return r;
+  }
+
+  const csvCampo = s => { s = String(s ?? ''); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const paraCsv = (movs, nomeCat) => '\ufeff' + ['Data;Tipo;Valor;Categoria;Descrição;Banco',
+    ...movs.map(m => [m.d, m.t === 'r' ? 'Receita' : 'Despesa', (m.t === 'd' ? '-' : '') + (m.v / 100).toFixed(2).replace('.', ','),
+      ...[nomeCat(m.c), m.n, m.b].map(csvCampo)].join(';'))].join('\r\n');
+
+  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, norm, chave, lerValor, iso, diaNum, valida, somaMes, criarAdivinho, cruzar, acharProprias, totais, paraCsv };
+})();

@@ -1,0 +1,6 @@
+node_modules/
+# Extratos e cópias de segurança reais nunca entram no repositório (é público)
+*.pdf
+*.csv
+*copia*.json
+dist/

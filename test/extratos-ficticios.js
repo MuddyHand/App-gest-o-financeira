@@ -1,0 +1,62 @@
+// Gera PDFs de extratos inventados, nos formatos dos três bancos. Nenhum dado é real.
+const W = 595, H = 842, TAM = 8;
+// Larguras aproximadas da Helvetica, só para alinhar valores à direita
+const larg = s => [...s].reduce((a, c) => a + (/[.,\s]/.test(c) ? 0.278 : c === '-' ? 0.333 : 0.556), 0) * TAM;
+const esc = s => s.replace(/[\\()]/g, '\\$&');
+
+function pdf(paginas) {
+  const obj = ['<</Type/Catalog/Pages 2 0 R>>', '', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>'], kids = [];
+  for (const linhas of paginas) {
+    const c = linhas.flatMap(({ y, cols }) => cols.map(([x, s, dir]) =>
+      `BT /F1 ${TAM} Tf ${(dir ? x - larg(s) : x).toFixed(2)} ${H - y} Td (${esc(s)}) Tj ET`)).join('\n');
+    obj.push(`<</Length ${Buffer.byteLength(c, 'latin1')}>>stream\n${c}\nendstream`);
+    obj.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${W} ${H}]/Contents ${obj.length} 0 R/Resources<</Font<</F1 3 0 R>>>>>>`);
+    kids.push(`${obj.length} 0 R`);
+  }
+  obj[1] = `<</Type/Pages/Count ${kids.length}/Kids[${kids.join(' ')}]>>`;
+  let s = '%PDF-1.4\n'; const off = [];
+  obj.forEach((o, i) => { off.push(Buffer.byteLength(s, 'latin1')); s += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = Buffer.byteLength(s, 'latin1');
+  s += `xref\n0 ${obj.length + 1}\n0000000000 65535 f \n${off.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer<</Size ${obj.length + 1}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
+  return new Uint8Array(Buffer.from(s, 'latin1'));
+}
+const fmt = (c, mil, dec) => { const a = Math.abs(c); return (c < 0 ? '-' : '') + String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+$)/g, mil) + dec + String(a % 100).padStart(2, '0'); };
+const pt = c => fmt(c, '.', ',');
+const linhasDe = (y0, arr) => arr.map((cols, i) => ({ y: y0 + i * 13, cols }));
+
+// [data, descrição, valor em cêntimos]
+const MOV_CGD = [
+  ['2026-12-02', 'COMPRA 4412 CONTINENTE LISBOA', -6482], ['2026-12-03', 'PAGAMENTO EDP COMERCIAL', -7150],
+  ['2026-12-05', 'COMPRA 4412 PASTELARIA SOL', -240], ['2026-12-05', 'COMPRA 4412 PASTELARIA SOL', -240],
+  ['2026-12-10', 'TRF PARA CONTA POUPANCA', -30000], ['2026-12-18', 'COMPRA 4412 ZXPTO LDA', -1999],
+  ['2026-12-23', 'ORDENADO DEZEMBRO EMPRESA EXEMPLO', 145000], ['2026-12-28', 'REEMBOLSO WORTEN', 3999],
+];
+function cgd({ movs = MOV_CGD, inicial = 120000, desc = false } = {}) {
+  let s = inicial;
+  let l = movs.map(([d, n, v]) => { s += v; return [[40, d], [100, d], [160, n], [430, pt(v), 1], [540, pt(s), 1]]; });
+  if (desc) l.reverse();
+  return pdf([[
+    { y: 40, cols: [[40, 'Caixa Geral de Depósitos, S.A.']] }, { y: 60, cols: [[40, 'Consulta de movimentos 2026-12-01 a 2026-12-31']] },
+    { y: 75, cols: [[40, 'Saldo contabilístico'], [540, pt(s) + ' EUR', 1]] },
+    { y: 95, cols: [[40, 'Data Mov.'], [100, 'Data Valor'], [160, 'Descrição'], [410, 'Valor'], [470, 'Saldo Contabilístico']] },
+    ...linhasDe(110, l), { y: 800, cols: [[40, 'Página 1 de 1 - emitido em 2027-01-01']] }]]);
+}
+function montepio() {
+  let s = 50000;
+  const l = [['2026-12-01', 'IMPOSTO DO SELO', -20], ['2026-12-11', 'TRANSFERENCIA DE CONTA CGD', 30000], ['2026-12-12', 'DEB. DIRETO SEGURO AUTOMOVEL', -4210], ['2026-12-31', 'JUROS CREDORES', 105]]
+    .map(([d, n, v]) => { s += v; return [[40, d], [100, d], [160, n], [430, pt(v), 1], [540, pt(s), 1]]; });
+  return pdf([[{ y: 40, cols: [[40, 'Banco Montepio']] }, { y: 60, cols: [[40, 'Consulta de Movimentos']] },
+    { y: 95, cols: [[40, 'Data Mov.'], [100, 'Data Valor'], [160, 'Descrição'], [390, 'Importância'], [500, 'Saldo Cont.']] }, ...linhasDe(110, l)]]);
+}
+const bcpV = c => fmt(c, ' ', '.');
+function bcp({ errado = false } = {}) {
+  let s = 5500000;
+  const m = [['12.04', 'TRF DE PESSOA EXEMPLO', 1000], ['12.07', 'COMPRA 8811 PINGO DOCE PORTO', -3315], ['12.09', 'DD NETFLIX 123 456', -1199], ['12.15', 'CREDITO HABITACAO PRESTACAO', -51234], ['12.29', 'COMPRA 8811 GALP PORTO', -123456]];
+  const l = m.map(([d, n, v], i) => { s += v; if (errado && i === 2) s -= 500; return [[40, d], [80, d], [120, n], [v < 0 ? 400 : 470, bcpV(Math.abs(v)), 1], [550, bcpV(s), 1]]; });
+  const cab = y => [{ y, cols: [[40, 'DATA'], [80, 'DATA']] }, { y: y + 10, cols: [[40, 'LANC.'], [80, 'VALOR'], [120, 'DESCRITIVO'], [400, 'DEBITO', 1], [470, 'CREDITO', 1], [550, 'SALDO', 1]] }];
+  return pdf([
+    [{ y: 40, cols: [[40, 'EXTRATO COMBINADO'], [300, 'DE 2026/12/01 A 2026/12/31']] }, { y: 55, cols: [[40, 'BIC/SWIFT BCOMPTPL']] }, ...cab(80),
+      { y: 105, cols: [[120, 'SALDO INICIAL'], [550, '55 000.00', 1]] }, ...linhasDe(118, l.slice(0, 3)), { y: 170, cols: [[120, 'A TRANSPORTAR'], [550, 'x']] }],
+    [...cab(80), ...linhasDe(118, l.slice(3)), { y: 160, cols: [[120, 'SALDO FINAL'], [550, bcpV(s), 1]] }]]);
+}
+module.exports = { cgd, montepio, bcp, pdf, MOV_CGD };
