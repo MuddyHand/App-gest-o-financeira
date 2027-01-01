@@ -264,3 +264,16 @@ test('extrato do cartão do Montepio: ano pela data do pagamento, só valores em
   eq((await X.ler(F.cgd(), pdfjs, { d: '2026-12-31' })).cartao, undefined);
   const y = L.prepararCartao([{ d: '2026-08-01', t: 'd', v: 1000, n: 'A' }, { d: '2026-08-02', t: 'r', v: 700, n: 'OBRIGADO' }], 1000); eq(y.map(l => l.fica), [true, false]);
 });
+test('contas: número no extrato, contas sem movimentos no saldo, extratos de poupança', async () => {
+  eq([['IBAN: PT50 0035 0123 45678901234 56'], ['Conta n.º 0123456789 01', 'Conta: 012345678901'], ['Conta 11112222', 'Conta 33334444'], ['Movimentos da conta 2026-12-01 a 2026-12-31'], ['Saldo da conta 12,34']].map(L.numeroConta), ['35012345678901234' + '56', '12345678901', '', '', '']);
+  eq([L.mesmoNumero('3501234567890156', '12345678901'), L.mesmoNumero('', '1234567'), L.outraConta(['Conta Poupança Jovem']), L.outraConta(['Conta à ordem'])], [true, false, true, false]);
+  const r = await ler(F.cgd({ conta: 'Conta Poupança N.º 9988776655' })); eq([r.num, r.outra, r.banco, r.fiavel], ['9988776655', true, 'CGD', true]); eq((await ler(F.cgd())).num, '');
+  eq(P.saldos([], [{ b: 'A', v: 500, d: '2026-12-01' }], [mv('2026-12-02', 'd', 100, 'x', { b: '', ct: 'A' })], ['A', 'B']).map(x => [x.b, x.v]), [['A', 400], ['B', null]]);
+});
+test('receitas no mês seguinte: passagem de ano, só algumas categorias, rendimento e objetivos', () => {
+  const ms = [mv('2026-11-28', 'r', 100000, 'sal'), mv('2026-12-05', 'd', 40000, 'rest'), mv('2026-12-28', 'r', 200000, 'sal'), mv('2026-12-15', 'r', 3000, 'juros'), mv('2026-12-15', 'r', 9000, L.PROPRIAS)];
+  const t = P.porMes(ms, '*'); eq([t['2026-12'].rec, t['2026-12'].des, t['2027-01'].rec, t['2026-11']], [100000, 40000, 203000, undefined]); eq([P.porMes(ms, 'sal')['2026-12'].rec, P.porMes(ms, 'sal')['2027-01'].rec, P.porMes(ms)['2026-12'].rec], [103000, 200000, 203000]);
+  const c = P.contar(ms, '*').find(m => m.v === 200000); eq([c.d, c.dr, ms[2].d], ['2027-01-01', '2026-12-28', '2026-12-28']); eq(P.contar(ms, ''), ms);
+  eq(P.metaMes({ pc: 1000 }, t, '2027-01', '2027-01'), { v: 20300, rend: 203000, est: false }); eq(P.metaMes({ pc: 1000 }, P.porMes(ms, '*'), '2027-02', '2027-01').est, true);
+  const s = P.porMes([mv('2026-10-03', 'd', 5000, 'rest'), mv('2026-10-28', 'r', 90000, 'sal')], '*'); s['2026-11'].des = 10000; eq(P.comEntradas(s, '2026-12'), ['2026-11']);
+});

@@ -121,7 +121,7 @@
      possibilidade. Havendo mais, ninguém adivinha: o utilizador escolhe. Devolve [[id da saída, id da entrada]]. */
   const perto = (a, b) => Math.abs(diaNum(a.d) - diaNum(b.d)) <= 3;
   function acharPares(movs) {
-    const trf = movs.filter(m => m.b && !m.par && (m.c === PROPRIAS || (m.a === 1 && /\bTRF|TRANSF/.test(norm(m.o)))));
+    const trf = movs.filter(m => m.b && !m.par && (m.c === PROPRIAS || (m.a === 1 && /\bTRF|TRANSF|POUPANCA|A PRAZO|MOBILIZACAO|CONSTITUICAO/.test(norm(m.o)))));
     const sai = trf.filter(m => m.t === 'd'), ent = trf.filter(m => m.t === 'r'), serve = (s, e) => s.v === e.v && s.b !== e.b && perto(s, e), r = [];
     for (const s of sai) { const c = ent.filter(e => serve(s, e)); if (c.length === 1 && sai.filter(x => serve(x, c[0])).length === 1) r.push([s.id, c[0].id]); }
     return r;
@@ -147,6 +147,16 @@
     const n = x => x.filter(l => l.t === 'd').length;
     return somaCartao(a) === valorPago ? a : somaCartao(b) === valorPago ? b : n(b) > n(a) ? b : a;
   }
+
+  /* Número da conta num extrato (IBAN ou "Conta n.º"), só para saber a que conta pertence. Com mais do que um, não adivinha. */
+  function numeroConta(linhas) {
+    const t = linhas.map(norm), unico = v => { const x = [...new Set(v.map(s => s.replace(/\D/g, '').replace(/^0+/, '')))].filter(s => s.length >= 7); return x.length === 1 ? x[0] : ''; };
+    const ib = t.flatMap(s => [...s.matchAll(/PT ?50((?:[ .]*\d){21})(?!\d)/g)].map(m => m[1])); if (ib.length) return unico(ib);
+    return unico(t.flatMap(s => [...s.matchAll(/\bCONTA\b(?: (?:N\.? ?[\u00ba\u00b0O]?\.?|NUMERO|D\.?O\.?|A ORDEM|ORDEM|A PRAZO|POUPANCA|DE DEPOSITOS?))*\s*[:.]?\s*(\d(?:[ .\/-]?\d){6,24})/g)].map(m => m[1]).filter(x => !/^(\d{4}[-\/.]\d{2}[-\/.]\d{2}|\d{2}[-\/.]\d{2}[-\/.]\d{4})/.test(x))));
+  }
+  // O IBAN contém o número da conta: os dois são a mesma conta
+  const mesmoNumero = (a, b) => !!a && !!b && (a.includes(b) || b.includes(a));
+  const outraConta = linhas => linhas.some(l => /POUPANCA|DEPOSITOS? A PRAZO|CONTA A PRAZO/.test(norm(l)));
 
   // incluirProprias: só quando o utilizador filtra mesmo por essa categoria
   function totais(movs, incluirProprias) {
@@ -176,5 +186,5 @@
     ...movs.map(m => [m.d, m.t === 'r' ? 'Receita' : 'Despesa', (m.t === 'd' ? '-' : '') + (m.v / 100).toFixed(2).replace('.', ','),
       ...[nomeCat(m.c), m.n, conta(m)].map(csvCampo)].join(';'))].join('\r\n');
 
-  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, CARTAO, neutra, prepararCartao, somaCartao, norm, chave, lerValor, transferencia, iso, diaNum, valida, somaMes, CONTAS, conta, mesmaConta, criarAdivinho, cruzar, acharPares, candidatos, entreContas, totais, intervalos, acumulado, paraCsv };
+  globalThis.Logica = { CATEGORIAS, ESPECIAIS, SEM, PROPRIAS, CARTAO, neutra, numeroConta, mesmoNumero, outraConta, prepararCartao, somaCartao, norm, chave, lerValor, transferencia, iso, diaNum, valida, somaMes, CONTAS, conta, mesmaConta, criarAdivinho, cruzar, acharPares, candidatos, entreContas, totais, intervalos, acumulado, paraCsv };
 })();

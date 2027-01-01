@@ -11,7 +11,7 @@ O instalador não tem assinatura digital paga, por isso o Windows pode avisar qu
 
 ## Como lê os extratos
 
-Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de movimentos; do resto do extrato usa apenas o nome do banco e, se as datas não trouxerem o ano, o período. Lê cada linha "data, descrição, valor, saldo" e usa o saldo para confirmar o valor e o sinal. Se tudo bate certo, os movimentos entram logo. Se não, mostra-os para confirmares.
+Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de movimentos; do resto do extrato usa apenas o nome do banco, o número da conta (para saber a que conta pertence; fica só nos dados cifrados) e, se as datas não trouxerem o ano, o período. Lê cada linha "data, descrição, valor, saldo" e usa o saldo para confirmar o valor e o sinal. Se tudo bate certo, os movimentos entram logo. Se não, mostra-os para confirmares.
 
 - Repetir um extrato, ou inserir dois com dias em comum, não duplica movimentos.
 - Quando entra um movimento que a app não reconhece, pergunta a categoria e a descrição. A resposta fica na **Biblioteca** e é usada nos extratos seguintes.
@@ -29,6 +29,9 @@ Reconhece a CGD, o Banco Montepio e o Millennium bcp. Considera só a tabela de 
 - **Objetivos:** poupança mensal e anual, em euros ou em percentagem do rendimento do mês. Na anual, a app reparte o que falta pelos meses, com mais peso nos meses em que costuma sobrar mais, e deixa fixar valores. Alertas por categoria, grupo ou total, por mês ou ano, em euros, em percentagem do rendimento ou do orçamento anual.
 - **Tendências:** evolução por categoria ou grupo e sugestões de poupança. As despesas marcadas como obrigatórias ficam de fora das sugestões.
 - **Saldo por conta:** o do último extrato, mais os movimentos que entraram depois. Pode ser acertado à mão.
+- **Várias contas no mesmo banco:** cada uma com nome, saldo e filtro próprios. Ao inserir um extrato, a app reconhece a conta pelo número ou pergunta. Um extrato já inserido pode passar para outra conta, em Categorias.
+- **Saldo inicial:** um valor e uma data por conta, sem criar movimento. Um extrato com saldo mais recente prevalece.
+- **Receitas no mês seguinte:** opção, desligada de início, para quem recebe no fim do mês. Muda o Resumo por mês ou ano, objetivos, tendências e alertas; não muda datas nem saldos.
 - **Entre contas próprias:** cada transferência são dois movimentos ligados, a saída de uma conta e a entrada na outra. Mexe nos dois saldos e não conta como receita nem despesa.
 - **Movimentos escritos à mão:** indicam a conta de onde sai ou onde entra o dinheiro. Se o movimento vier depois num extrato dessa conta, não fica duplicado.
 - **Investimentos:** quantidades, preços e câmbios escritos à mão, por corretora, com mapa de calor e dividendos (bruto, imposto retido e câmbio do dia). Os dividendos não somam às receitas. A app não consulta cotações.

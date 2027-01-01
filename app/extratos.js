@@ -122,6 +122,7 @@
   // ---- Linhas -> movimentos ----
   // Só contam as linhas das tabelas de movimentos. O resto do extrato serve apenas para saber o banco e o ano.
   function interpretar(linhas) {
+    const resto = linhas.filter(l => !dataInicial(l.t)).map(l => l.t), deConta = { num: globalThis.Logica.numeroConta(resto), outra: globalThis.Logica.outraConta(resto.slice(0, 25)) };
     const avisos = [], cabs = linhas.filter(eCabecalho).map(l => norm(l.t)), nomeBanco = banco(linhas, cabs), per = periodo(linhas);
     let tabela = cabs.length ? null : {}, colunas = null, seccao = 0, ultimo = null, abertura = null, fecho = null;
     const rows = [], aberturas = {};
@@ -227,7 +228,7 @@
     if (fecho && ult && ult.seccao === fecho.seccao && fecho.v !== ult.saldo) avisos.push('O saldo final do extrato não coincide com o último movimento lido.');
     if (semSaldo === ok.length) avisos.push('O extrato não traz o saldo em cada linha, por isso não deu para confirmar os valores.');
     return {
-      banco: nomeBanco, avisos, fiavel: !avisos.length, temTexto: true,
+      ...deConta, banco: nomeBanco, avisos, fiavel: !avisos.length, temTexto: true,
       saldo: ult && { v: ult.saldo, d: ult.d },
       linhas: ok.filter(r => r.c > 0).map(r => ({ d: r.d, v: r.c, t: r.sinal < 0 ? 'd' : 'r', n: /[\p{L}\p{N}]/u.test(r.desc) ? r.desc : '', duvida: !!(r.duvida || r.falha) })),
     };

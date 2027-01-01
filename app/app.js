@@ -107,21 +107,22 @@ async function importar(ficheiros) {
       if (!r?.linhas.length) { if (r?.temTexto) ultimoRel = r.relatorio; erros.push(erro); continue; }
       if (r.cartao) { erros.push(`${f.name} é um extrato do cartão. Abre em Movimentos o pagamento do cartão que saiu da conta e carrega em "Desmembrar com o extrato do cartão".`); continue; }
       let linhas = r.linhas, revisto = false;
-      if (r.folha && !r.banco) { r.banco = contaLembrada(r.cab) || await pedirConta(f.name, r); if (!r.banco) { erros.push(`${f.name} não foi introduzido.`); continue; } }
-      r.banco = L.mesmaConta(r.banco, contasEmUso());
+      const conta = await contaDoExtrato(f.name, r); if (!conta) { erros.push(`${f.name} não foi introduzido.`); continue; }
+      const bk = r.banco || bancoDe(conta), nova = !contasEmUso().includes(conta) && conta !== bk;
       if (!r.fiavel || r.banco === 'Outro banco') { linhas = await rever(f.name, r); revisto = true; if (!linhas) { erros.push(`${f.name} não foi introduzido.`); continue; } }
-      const x = L.cruzar(linhas, movs, r.banco), g = novoId(), adivinha = L.criarAdivinho(dic, eliminadas());
-      const novos = x.novas.map((l, i) => { const s = adivinha(l.n, l.t); return { id: g + i.toString(36).padStart(3, '0'), d: l.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: r.banco, c: s.c, a: s.e ? 2 : 1, g }; });
+      const x = L.cruzar(linhas, movs, conta), g = novoId(), adivinha = L.criarAdivinho(dic, eliminadas());
+      const novos = x.novas.map((l, i) => { const s = adivinha(l.n, l.t); return { id: g + i.toString(36).padStart(3, '0'), d: l.d, od: l.d, t: l.t, v: l.v, n: s.n || l.n || 'Sem descrição', o: l.n, b: conta, c: s.c, a: s.e ? 2 : 1, g }; });
       novos.forEach(m => idsNovos.add(m.id));
-      const ligados = x.ligadas.map(({ linha, mov }) => ({ ...mov, od: linha.d, o: linha.n, b: r.banco }));
+      const ligados = x.ligadas.map(({ linha, mov }) => ({ ...mov, od: linha.d, o: linha.n, b: conta }));
       const todos = [...novos, ...ligados], mudados = new Set(todos.map(m => m.id));
       const porId = new Map([...movs, ...todos].map(m => [m.id, m])); let pares = 0;
       for (const [a, b] of L.acharPares([...porId.values()])) for (const [x, y] of [[a, b], [b, a]]) { porId.set(x, { ...porId.get(x), c: L.PROPRIAS, par: y }); mudados.add(x); pares += 0.5; }
       const mud = [...mudados].flatMap(id => mudaMov(null, porId.get(id)));
-      mud.push(['imports', 'i', g, { f: f.name.slice(0, 120), b: r.banco, q: novos.length, em: new Date().toISOString(), s: revisto ? null : r.saldo?.v ?? null, sd: r.saldo?.d ?? '', ...(r.cab ? { cb: r.cab } : {}) }]);
+      mud.push(['imports', 'i', g, { f: f.name.slice(0, 120), b: conta, q: novos.length, em: new Date().toISOString(), s: revisto ? null : r.saldo?.v ?? null, sd: r.saldo?.d ?? '', bk, nc: r.num || '', lg: ligados.map(m => m.id).join(','), ...(r.cab ? { cb: r.cab } : {}) }]);
+      if (nova) mud.push(['contas', 'k', novoId(), { n: conta, bk }]);
       volta.unshift(...await gravar(mud));
       const ult = linhas.reduce((a, l) => l.d > a ? l.d : a, ''); if (ult.slice(0, 7) > novosMes) novosMes = ult.slice(0, 7);
-      res.push({ b: r.banco, novos: novos.length, rep: x.repetidas.length, lig: ligados.length, pares, sem: novos.filter(m => porId.get(m.id).c === L.SEM).length });
+      res.push({ b: conta, novos: novos.length, rep: x.repetidas.length, lig: ligados.length, pares, sem: novos.filter(m => porId.get(m.id).c === L.SEM).length });
     }
     if (novosMes) { mes = novosMes; filtro.p = 'mes'; filtro.c = filtro.t = filtro.b = ''; desenhar(); }
     const s = k => res.reduce((a, r) => a + r[k], 0), partes = [];
@@ -136,16 +137,18 @@ async function importar(ficheiros) {
   } catch { avisar('Não consegui guardar os movimentos. Tenta outra vez: os que já entraram não se repetem.', volta.length ? volta : null); }
   finally { aImportar = false; $('ficheiros').value = ''; }
 }
-/* Um Excel pode não dizer de que banco é. Pergunta uma vez; os seguintes com as mesmas colunas vão para a mesma conta,
-   a não ser que já tenha havido respostas diferentes. */
+// A conta que respondeste para outro Excel com as mesmas colunas, se foi sempre a mesma
 const contaLembrada = cab => { const v = new Set(imports.filter(i => cab && i.cb === cab).map(i => i.b)); return v.size === 1 ? [...v][0] : ''; };
-function pedirConta(nome, r) {
+function pedirConta(nome, r, banco, doBanco, lembrada) {
   return new Promise(fim => {
-    $('aviso').hidden = true; let conta = ''; const v = contas().filter(x => x !== 'Dinheiro'), sug = r.sugestao && L.mesmaConta(r.sugestao, v);
+    $('aviso').hidden = true; let conta = ''; const todas = contas().filter(x => x !== 'Dinheiro'), v = [...new Set([...doBanco, ...todas])];
+    // Propõe a conta só quando é provável; se o extrato parece de outra, a escolha fica em aberto
+    const sug = lembrada || (!r.outra && !r.num && doBanco.length === 1 ? doBanco[0] : r.sugestao && !doBanco.length && !r.outra ? L.mesmaConta(r.sugestao, v) : '');
+    const porque = !r.banco ? 'O ficheiro não diz de que banco é.' : r.banco === 'Outro banco' ? 'Não reconheci o banco.' : r.outra ? `Banco: ${r.banco}. Parece ser de uma poupança ou de um depósito a prazo.` : r.num ? `Banco: ${r.banco}. A app ainda não conhece o número desta conta.` : doBanco.length > 1 ? `Tens mais do que uma conta do ${r.banco}.` : `É o primeiro extrato do ${r.banco} desde que criaste ${doBanco[0]}.`;
     mais.formulario({
       titulo: 'De que conta é este extrato?', botao: 'Continuar',
-      campos: `<p>${esc(nome)}: ${plural(r.linhas.length, 'movimento', 'movimentos')}, de ${esc(dataCurta(r.linhas.reduce((a, l) => l.d < a ? l.d : a, '9')))} a ${esc(dataCurta(r.linhas.reduce((a, l) => l.d > a ? l.d : a, '')))}.</p><p class="nota">O ficheiro não diz de que banco é. A app lembra-se da resposta nos próximos com as mesmas colunas.</p><label>Conta<select id="k-ct">${op('', 'Escolhe a conta', sug)}${v.map(x => op(x, x, sug)).join('')}${op('+', 'Outra conta…')}</select></label><label id="k-nova" hidden>Nome da conta<input id="k-cn" autocomplete="off" maxlength="40"></label>`,
-      guardar: async () => { const x = $('k-ct').value, n = x === '+' ? $('k-cn').value.trim() : x; if (!n) return x ? 'Escreve o nome da conta.' : 'Escolhe a conta.'; conta = L.mesmaConta(n, v); },
+      campos: `<p>${esc(nome)}: ${plural(r.linhas.length, 'movimento', 'movimentos')}, de ${esc(dataCurta(r.linhas.reduce((a, l) => l.d < a ? l.d : a, '9')))} a ${esc(dataCurta(r.linhas.reduce((a, l) => l.d > a ? l.d : a, '')))}.</p><p class="nota">${esc(porque)}${r.num ? ' A app lembra-se da resposta nos próximos extratos desta conta.' : ''}</p><label>Conta<select id="k-ct">${op('', 'Escolhe a conta', sug)}${v.map(x => op(x, x, sug)).join('')}${op('+', 'Nova conta…')}</select></label><label id="k-nova" hidden>Nome da conta<input id="k-cn" autocomplete="off" maxlength="40" placeholder="${esc(banco || 'Banco')} Poupança"></label>`,
+      guardar: async () => { const x = $('k-ct').value, n = x === '+' ? $('k-cn').value.trim() : x; if (!n || n === '+') return x ? 'Escreve o nome da conta.' : 'Escolhe a conta.'; conta = L.mesmaConta(n, v); },
     });
     $('k-ct').onchange = () => { $('k-nova').hidden = $('k-ct').value !== '+'; if ($('k-ct').value === '+') $('k-cn').focus(); };
     $('dmais').addEventListener('close', () => fim(conta), { once: true });
@@ -188,7 +191,11 @@ function periodo() {
   return { de: mes + '-01', ate: mes + '-31', nome: 'em ' + nomeMes(mes) };
 }
 const passa = m => (!filtro.c || m.c === filtro.c) && (!filtro.t || m.t === filtro.t) && (!filtro.b || L.conta(m) === filtro.b);
-const noPeriodo = (p = periodo()) => movs.filter(m => m.d >= p.de && m.d <= p.ate && passa(m));
+const noPeriodo = (p = periodo(), v = movs) => v.filter(m => m.d >= p.de && m.d <= p.ate && passa(m));
+const regra = () => docs.cats?.c?._total?.ra || '';
+// Movimentos com o mês em que contam. Entre duas datas, ou desde sempre, valem as datas verdadeiras
+let contadosDe = null, contados = null, contadosR = '';
+const base = () => { const r = filtro.p === 'mes' || filtro.p === 'ano' ? regra() : ''; if (contadosDe !== movs || contadosR !== r) { contadosDe = movs; contadosR = r; contados = globalThis.Planos.contar(movs, r); } return contados; };
 const somar = ms => L.totais(ms, L.neutra(filtro.c));
 const op = (v, txt, sel) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(txt)}</option>`;
 const contasUsadas = () => [...new Set([...movs.map(L.conta), filtro.b])].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt'));
@@ -213,7 +220,7 @@ function mudarFiltro(id, v) {
 
 function grafico(p) {
   // Um mês sozinho não mostra evolução: aparecem os seis meses até ele
-  const de = filtro.p === 'mes' ? L.somaMes(mes, -5) + '-01' : p.de, ms = L.intervalos(de, p.ate), dados = movs.filter(m => m.d >= de && m.d <= p.ate && passa(m));
+  const de = filtro.p === 'mes' ? L.somaMes(mes, -5) + '-01' : p.de, ms = L.intervalos(de, p.ate), dados = base().filter(m => m.d >= de && m.d <= p.ate && passa(m));
   const ts = ms.map(m => somar(dados.filter(x => x.d.startsWith(m)))), max = Math.max(1, ...ts.flatMap(t => [t.rec, t.des])), anual = ms[0].length === 4, nome = m => anual ? m : nomeMes(m);
   const ser = [['r', 'Receitas', 'rec'], ['d', 'Despesas', 'des']].filter(([t]) => !filtro.t || t === filtro.t);
   // Escala com números redondos
@@ -274,11 +281,17 @@ function desenharLinha() {
 }
 const obsLinha = new ResizeObserver(desenharLinha);
 
+// Diz sempre quando as receitas que se veem não são as do próprio mês
+function notaMes() {
+  if (!regra() || filtro.t === 'd') return ''; const mudar = ' <button type="button" class="link" data-adiar>Mudar</button></p>', quais = regra() === '*' ? 'As receitas' : 'Parte das receitas';
+  if (filtro.p === 'mes') { const a = L.somaMes(mes, -1); return `<p class="nota">${regra() === '*' ? `As receitas são as que entraram em ${esc(nomeMes(a))}.` : `Parte das receitas entrou em ${esc(nomeMes(a))}.`}${mudar}`; }
+  return `<p class="nota">${filtro.p === 'ano' ? `${quais} de dezembro de ${+mes.slice(0, 4) - 1} ${quais[0] === 'A' ? 'contam' : 'conta'} em ${mes.slice(0, 4)}, e de dezembro de ${mes.slice(0, 4)} no ano seguinte.` : 'Neste período, as receitas contam na data em que entraram.'}${mudar}`;
+}
 function resumo() {
-  const p = periodo(), ms = noPeriodo(p), t = somar(ms), vazio = !movs.length, umMes = filtro.p === 'mes';
+  const p = periodo(), ms = noPeriodo(p, base()), t = somar(ms), vazio = !movs.length, umMes = filtro.p === 'mes';
   const sem = ms.filter(m => m.c === L.SEM).length, total = filtro.t === 'd' ? t.des : filtro.t === 'r' ? t.rec : t.rec - t.des;
   if (vazio) return `<div class="larg corpo"><section class="cartao inicio"><div><h1>Junta os teus extratos e vê para onde vai o dinheiro</h1><p class="nota">Os movimentos entram sozinhos. Quando a app não reconhece um, pergunta-te o que é e fica a saber para a próxima. Os ficheiros são lidos neste computador e não saem daqui.</p>
-    <button type="button" class="forte" data-importar>Inserir extratos</button><div class="acoes"><button type="button" class="link" data-novo>Escrever um movimento à mão</button>${armazem?.modo !== 'exemplo' ? '<button type="button" class="link" data-exemplo>Experimentar com dados de exemplo</button>' : ''}</div></div>
+    <button type="button" class="forte" data-importar>Inserir extratos</button><div class="acoes"><button type="button" class="link" data-novo>Escrever um movimento à mão</button>${armazem?.modo !== 'exemplo' ? '<button type="button" class="link" data-exemplo>Experimentar com dados de exemplo</button>' : ''}<button type="button" class="link" data-novaconta>Criar contas e indicar o saldo inicial</button></div>${mais.saldos()}</div>
     <div class="desenho" aria-hidden="true">${['super', 'casa', 'transp', 'rest', 'saude', 'compras', 'lazer', 'sal', 'educ'].map(I.categoria).join('')}</div></section></div>`;
   const titulo = filtro.c ? `${nomeCat(filtro.c)} ${p.nome}` : filtro.t === 'd' ? `Saídas ${p.nome}` : filtro.t === 'r' ? `Entradas ${p.nome}` : `${total > 0 ? 'Sobrou' : total < 0 ? 'Gastaste a mais' : 'Saldo'} ${p.nome}`;
   const saldoMesmo = !filtro.t && !filtro.c, soEnt = filtro.t === 'r' || cats.find(c => c.id === filtro.c)?.t === 'r';
@@ -290,7 +303,7 @@ function resumo() {
     ${barraFiltros()}
     ${mais.avisos()}
     <section class="cartao heroi"><div><h1>${esc(titulo)}</h1><p class="total${saldoMesmo && total ? total > 0 ? ' mais' : ' menos' : ''}">${total < 0 && saldoMesmo ? '−' : ''}${eur(Math.abs(total))}</p>
-      <div class="numeros">${filtro.t !== 'd' ? `<span>${filtro.c === L.PROPRIAS ? 'Entradas' : 'Receitas'}<b>${eur(t.rec)}</b></span>` : ''}${filtro.t !== 'r' ? `<span>${filtro.c === L.PROPRIAS ? 'Saídas' : 'Despesas'}<b>${eur(t.des)}</b></span>` : ''}${filtro.c !== L.PROPRIAS && L.entreContas(ms) ? `<span>Entre contas próprias<b>${eur(L.entreContas(ms))}</b></span>` : ''}</div></div>
+      <div class="numeros">${filtro.t !== 'd' ? `<span>${filtro.c === L.PROPRIAS ? 'Entradas' : 'Receitas'}<b>${eur(t.rec)}</b></span>` : ''}${filtro.t !== 'r' ? `<span>${filtro.c === L.PROPRIAS ? 'Saídas' : 'Despesas'}<b>${eur(t.des)}</b></span>` : ''}${filtro.c !== L.PROPRIAS && L.entreContas(ms) ? `<span>Entre contas próprias<b>${eur(L.entreContas(ms))}</b></span>` : ''}</div>${notaMes()}</div>
       <div class="importar"><button type="button" class="forte" data-importar>Inserir extratos</button><p>CGD, Banco Montepio e Millennium bcp em PDF, e ActivoBank em Excel. Podes escolher vários de uma vez. Os ficheiros são lidos neste computador e não saem daqui.</p><button type="button" class="link" data-novo>Escrever um movimento à mão</button></div></section>
     ${sem ? `<div class="chamada"><span>${plural(sem, 'movimento que a app não reconhece', 'movimentos que a app não reconhece')}.</span><button type="button" class="forte" data-perguntar>Responder</button></div>` : ''}
     <section class="cartao painel"><div>${grafico(p)}</div>
@@ -310,7 +323,7 @@ function detalhe(m) {
   const eu = L.conta(m), x = L.conta(parDe(m) || {}), sai = m.t === 'd'; if (!eu) return [nomeCat(m.c)];
   return [`${sai ? 'Saiu de' : 'Entrou em'} ${eu}${x ? `${sai ? ' para' : ', vindo de'} ${x}` : ', falta indicar a outra conta'}`];
 }
-const linhaMov = (m, comData) => `<div class="mov"><button type="button" data-mov="${esc(m.id)}">${I.categoria(m.c)}<span class="d">${esc(m.n)}</span><span class="val">${m.t === 'r' ? '+' : '−'}${eur(m.v)}</span><small>${[comData && dataF(m.d, { day: 'numeric', month: 'short' }), ...detalhe(m)].filter(Boolean).map(esc).join(' · ')}</small></button>
+const linhaMov = (m, comData) => `<div class="mov"><button type="button" data-mov="${esc(m.id)}">${I.categoria(m.c)}<span class="d">${esc(m.n)}</span><span class="val">${m.t === 'r' ? '+' : '−'}${eur(m.v)}</span><small>${[comData && dataF(m.dr || m.d, { day: 'numeric', month: 'short' }), ...detalhe(m)].filter(Boolean).map(esc).join(' · ')}</small></button>
   ${!comData && m.c === L.SEM ? `<select id="s-${esc(m.id)}" data-escolher="${esc(m.id)}" aria-label="Categoria de ${esc(m.n)}">${opcoes(m.t, m.c)}</select>` : ''}</div>`;
 function movimentos() {
   return `<div class="larg corpo">${avisoExemplo()}<div class="cab"><h1>Movimentos</h1><div class="acoes">${movs.length ? `<button type="button" data-selecionar aria-pressed="${!!sel}">${sel ? 'Sair da seleção' : 'Selecionar'}</button>` : ''}<button type="button" data-novo>Novo movimento</button><button type="button" class="forte" data-importar>Inserir extratos</button></div></div>${barraFiltros()}<section class="cartao" style="gap:0">
@@ -346,14 +359,15 @@ function lista() {
   const q = filtro.q.trim(), v = filtrados(); if (sel) { const ids = new Set(v.map(m => m.id)); sel = new Set([...sel].filter(id => ids.has(id))); }
   if (!v.length) return `<p class="nota">${movs.length ? 'Nenhum movimento encontrado.' : 'Ainda não há movimentos. Insere um extrato para começar.'}</p>`;
   const t = somar(v); let dia = '';
-  return (sel ? `<div class="barrasel" id="barrasel">${barraSel(v)}</div>` : '') + `<p class="nota">${plural(v.length, 'movimento', 'movimentos')}: ${[!L.neutra(filtro.c) && `receitas ${eur(t.rec)}, despesas ${eur(t.des)}`, L.entreContas(v) && `entre contas próprias ${eur(L.entreContas(v))}`, v.some(m => m.c === L.CARTAO) && `pagamentos do cartão já desmembrados ${eur(v.reduce((a, m) => a + (m.c === L.CARTAO ? m.v : 0), 0))}`].filter(Boolean).join(', ')}</p>` + v.slice(0, mostrar).map(m => (m.d !== dia ? `<p class="dia">${esc(dataF(dia = m.d, { weekday: 'long', day: 'numeric', month: 'long', ...(q ? { year: 'numeric' } : {}) }))}</p>` : '') + (sel ? linhaSel(m) : linhaMov(m))).join('') + (v.length > mostrar ? '<button type="button" class="link" data-mais>Mostrar mais</button>' : '');
+  return (sel ? `<div class="barrasel" id="barrasel">${barraSel(v)}</div>` : '') + `<p class="nota">${plural(v.length, 'movimento', 'movimentos')}: ${[!L.neutra(filtro.c) && `receitas ${eur(t.rec)}, despesas ${eur(t.des)}`, L.entreContas(v) && `entre contas próprias ${eur(L.entreContas(v))}`, v.some(m => m.c === L.CARTAO) && `pagamentos do cartão já desmembrados ${eur(v.reduce((a, m) => a + (m.c === L.CARTAO ? m.v : 0), 0))}`].filter(Boolean).join(', ')}${regra() && filtro.p === 'mes' && !q && t.rec ? `. Esta lista mostra as datas verdadeiras: no Resumo, ${regra() === '*' ? 'estas receitas contam' : 'parte destas receitas conta'} em ${esc(nomeMes(L.somaMes(mes, 1)))}.` : ''}</p>` + v.slice(0, mostrar).map(m => (m.d !== dia ? `<p class="dia">${esc(dataF(dia = m.d, { weekday: 'long', day: 'numeric', month: 'long', ...(q ? { year: 'numeric' } : {}) }))}</p>` : '') + (sel ? linhaSel(m) : linhaMov(m))).join('') + (v.length > mostrar ? '<button type="button" class="link" data-mais>Mostrar mais</button>' : '');
 }
 function categorias() {
-  const t = doMes(mes), soma = id => t.filter(m => m.c === id).reduce((a, m) => a + m.v, 0);
+  const t = globalThis.Planos.contar(movs, regra()).filter(m => m.d.startsWith(mes)), soma = id => t.filter(m => m.c === id).reduce((a, m) => a + m.v, 0);
   const bloco = (tp, nome) => `<section class="cartao"><h2>${nome}</h2><div>${cats.filter(c => c.t === tp).map(c => `<div class="mov"><button type="button" data-editcat="${esc(c.id)}">${I.categoria(c.id)}<span class="d">${esc(c.nome)}</span><span class="val">${eur(soma(c.id))}</span><small>${c.o ? 'Escondida' : tp === 'd' ? [c.ob ? 'Obrigatória' : '', esc(mais.grupos().find(g => g.id === c.gr)?.nome || ''), c.l ? 'Limite de ' + eur(c.l) + ' por mês' : ''].filter(Boolean).join(' · ') || 'Sem limite' : ''}</small></button></div>`).join('')}</div></section>`;
   return `<div class="larg corpo">${avisoExemplo()}<div class="cab"><div><h1>Categorias</h1><p class="nota">Clica numa categoria para mudar o nome, o grupo, o limite mensal ou se é obrigatória.</p></div><div class="acoes"><button type="button" class="link" data-limite>${limite ? `Limite total: ${eur(limite)} por mês` : 'Definir limite total'}</button><button type="button" class="forte" data-novacat>Nova categoria</button></div></div>${navMes()}<div class="pares">${bloco('d', 'Despesas')}${bloco('r', 'Receitas')}</div>
+    ${mais.cartaoContas()}<section class="cartao" id="receitas"><h2>Mês das receitas</h2>${mais.notaReceitas()}</section>
     ${mais.cartaoGrupos()}
-    <section class="cartao"><h2>Extratos inseridos</h2>${imports.length ? `<div>${imports.map(i => `<div class="mov simples"><div style="padding:10px 0"><span class="d">${esc(i.f)}</span><br><small>${esc(i.b)} · ${plural(i.q, 'movimento', 'movimentos')}</small></div><button type="button" class="link" style="grid-column:auto;display:block" data-retirar="${esc(i.id)}">Retirar</button></div>`).join('')}</div>` : '<p class="nota">Ainda não inseriste nenhum.</p>'}</section>
+    <section class="cartao"><h2>Extratos inseridos</h2>${imports.length ? `<div>${imports.map(i => `<div class="mov simples"><div style="padding:10px 0"><span class="d">${esc(i.f)}</span><br><small>${esc(i.b)} · ${plural(i.q, 'movimento', 'movimentos')}</small></div><div class="acoes" style="grid-column:auto"><button type="button" class="link" data-mudarconta="${esc(i.id)}">Mudar de conta</button><button type="button" class="link" data-retirar="${esc(i.id)}">Retirar</button></div></div>`).join('')}</div>` : '<p class="nota">Ainda não inseriste nenhum.</p>'}</section>
     <section class="cartao"><h2>Os teus dados</h2><p class="nota">${armazem?.modo === 'exemplo' ? 'Dados de exemplo. Nada fica guardado.' : 'Guardados só neste computador, cifrados com a tua palavra-passe. A app não usa a internet. Faz uma cópia de segurança de vez em quando: se o disco avariar, não há outra. A cópia também vai cifrada, mas o ficheiro para Excel não: qualquer pessoa o consegue abrir.'}</p>
     <div class="acoes"><button type="button" data-exportar="csv">Exportar para Excel (CSV)</button><button type="button" data-exportar="json">Fazer cópia de segurança</button><button type="button" data-repor>Repor uma cópia</button>${globalThis.disco ? '<button type="button" data-pasta>Abrir a pasta dos dados</button>' : ''}</div></section>${blocoSeguranca()}</div>`;
 }
@@ -370,6 +384,7 @@ function listaDic() {
   return v.map(e => `<div class="mov"><button type="button" data-dic="${esc(e.id)}">${I.categoria(e.c)}<span class="d">${esc(e.n || e.o)}</span><span class="val">${esc(nomeCat(e.c))}</span><small>${!e.s && !e.x && L.transferencia(e.k) ? 'Transferência, pergunta sempre · ' : ''}${e.x ? 'Contém: ' : ''}${esc(e.k)} · ${e.t === 'r' ? 'Receita' : 'Despesa'}</small></button></div>`).join('') || '<p class="nota">Nada encontrado.</p>';
 }
 const mais = globalThis.criarMais({
+  get regra() { return regra(); }, bancos: L.CONTAS.filter(x => x !== 'Dinheiro'), bancoDe: b => bancoDe(b), contas: () => contas(), contasEmUso: () => contasEmUso(), mudouNome: (a, b) => { if (filtro.b === a) filtro.b = b; },
   get docs() { return docs; }, get movs() { return movs; }, get cats() { return cats; }, get imports() { return imports; }, get mes() { return mes; },
   esc, eur, campoEur, plural, nomeMes, dataF, dataCurta, op, avisar, aplicar, novoId, nomeCat, navMes, avisoExemplo, desenhar: () => desenhar(), irPara: h => irPara(h),
 });
@@ -407,7 +422,7 @@ main.addEventListener('click', async e => {
   else if ('mais' in d) { mostrar += 200; $('lista').innerHTML = lista(); }
   else if (d.editcat) abrirCat(cats.find(c => c.id === d.editcat));
   else if ('novacat' in d) abrirCat();
-  else if ('perguntar' in d) { const ids = new Set(noPeriodo().map(m => m.id)); perguntar(m => ids.has(m.id), '', null); }
+  else if ('perguntar' in d) { const ids = new Set(noPeriodo(periodo(), base()).map(m => m.id)); perguntar(m => ids.has(m.id), '', null); }
   else if (d.dic) abrirDic(dic.find(x => x.id === d.dic));
   else if ('novadic' in d) abrirDic();
   else if ('limite' in d) { $('l-v').value = limite ? campoEur(limite) : ''; $('l-erro').textContent = ''; $('dlim').showModal(); }
@@ -528,9 +543,22 @@ $('fdic').onsubmit = async ev => {
 };
 $('d-apagar').onclick = async () => { if (await aplicar([['dic', 'r', dicEd.id, null]], 'Associação apagada. Os movimentos ficam como estão.')) $('ddic').close(); };
 
-// Contas que a app já conhece: as de sempre, as dos extratos e as que o utilizador criou
-const contasEmUso = () => [...new Set([...imports.map(i => i.b), ...movs.filter(m => !m.pm).map(L.conta)])].filter(Boolean);
-const contas = () => { const uso = contasEmUso(); return [...new Set([...L.CONTAS.map(x => L.mesmaConta(x, uso)), ...uso])]; };
+// Contas que a app já conhece: as de sempre, as dos extratos e as que o utilizador criou. b é o nome da conta; o banco sabe-se à parte
+const registo = () => limpos(docs.contas?.k).map(([, v]) => v);
+const contasEmUso = () => [...new Set([...registo().map(x => x.n), ...imports.map(i => i.b), ...limpos(docs.saldos?.s).map(([, v]) => v.b), ...movs.filter(m => !m.pm).map(L.conta)])].filter(Boolean);
+const contas = () => { const uso = contasEmUso(); const com = new Set(imports.map(i => bancoDe(i.b))); return [...new Set([...L.CONTAS.filter(x => !com.has(x)), ...uso])]; };
+function bancoDe(nome) { const r = registo().find(x => x.n === nome); return r ? r.bk || '' : imports.find(i => i.b === nome && i.bk)?.bk || (x => x !== 'Dinheiro' && L.CONTAS.includes(x) ? x : '')(L.mesmaConta(nome, L.CONTAS)); }
+/* A que conta pertence um extrato. Não pergunta quando o número da conta já é conhecido, ou quando só há uma conta desse banco e
+   nada indica que seja outra. null se o utilizador cancelar. */
+async function contaDoExtrato(nome, r) {
+  const conhecido = new Set(imports.filter(i => L.mesmoNumero(i.nc, r.num)).map(i => i.b)); if (conhecido.size === 1) return [...conhecido][0];
+  const banco = r.banco && r.banco !== 'Outro banco' ? r.banco : r.sugestao || '', doBanco = banco ? contasEmUso().filter(x => bancoDe(x) === banco) : [], lembrada = contaLembrada(r.cab);
+  // Número novo numa conta que já tem extratos: pode ser outra conta do mesmo banco, por isso pergunta
+  const outroNumero = b => r.num && imports.some(i => i.b === b);
+  if (r.folha && !r.banco) { if (lembrada && contasEmUso().filter(x => bancoDe(x) === bancoDe(lembrada)).length < 2 && !outroNumero(lembrada) && !r.outra) return lembrada; }
+  else if (banco && !r.outra && doBanco.length < 2 && (!doBanco[0] || L.mesmaConta(banco, doBanco) !== banco || doBanco[0] === banco || imports.some(i => i.b === doBanco[0])) && !(doBanco[0] && outroNumero(doBanco[0]))) return doBanco[0] || banco;
+  return pedirConta(nome, r, banco, doBanco, lembrada);
+}
 /* Um campo de conta: lista, nome de uma conta nova e, nas transferências, o movimento do extrato que pode ser esse lado.
    procurar() devolve {t, v, d} do lado a procurar, ou null. */
 function campoConta(p, procurar) {
@@ -702,11 +730,11 @@ $('copia').onchange = async e => {
     // A cópia pode ter movimentos em categorias entretanto eliminadas: voltam a existir
     for (const id of eliminadas()) if (!j.docs.cats?.c?.[id]?.x) mud.push(['cats', 'c', id, { x: null }]);
     for (const [doc, v] of Object.entries(j.docs)) {
-      const campo = /^m\d{4}-\d\d$/.test(doc) ? 'movs' : { cats: 'c', imports: 'i', dic: 'r', grupos: 'g', objs: 'o', alertas: 'a', saldos: 's', inv: 'p' }[doc]; if (!campo) continue;
+      const campo = /^m\d{4}-\d\d$/.test(doc) ? 'movs' : { cats: 'c', imports: 'i', dic: 'r', grupos: 'g', objs: 'o', alertas: 'a', saldos: 's', contas: 'k', inv: 'p' }[doc]; if (!campo) continue;
       if (doc === 'inv') for (const [m, x] of limpos(v.f)) { if (!/^[A-Z]{3}$/.test(m) || !(x.p > 0) || !L.valida(x.d)) throw 0; mud.push(['inv', 'f', m, { p: x.p, d: x.d }]); }
       if (doc === 'inv') for (const [id, x] of limpos(v.d)) { if (!/^[\w-]{1,60}$/.test(id) || !x.n || !x.cor || !L.valida(x.d) || !/^[A-Z]{3}$/.test(x.cur) || !Number.isSafeInteger(x.b) || !(x.i >= 0 && x.i <= x.b) || !(x.fx > 0)) throw 0; mud.push(['inv', 'd', id, x]); }
       for (const [id, x] of limpos(v[campo])) {
-        if (!/^[\w-]{1,60}$/.test(id) || (campo === 'movs' && !(L.valida(x.d) && doc === 'm' + x.d.slice(0, 7) && Number.isSafeInteger(x.v) && x.v > 0 && /^[dr]$/.test(x.t))) || (campo === 'r' && !(typeof x.k === 'string' && x.k && /^[dr]$/.test(x.t))) || (campo === 'p' && !(x.n && x.cor && x.q > 0 && x.pm > 0 && /^[A-Z]{3}$/.test(x.cur) && L.valida(x.pd))) || (campo === 's' && !(x.b && Number.isSafeInteger(x.v) && L.valida(x.d))) || (campo === 'a' && !(/^(t$|[cg]:)/.test(x.alvo) && /^[ma]$/.test(x.p) && /^[ero]$/.test(x.u) && x.v > 0)) || (campo === 'o' && !Number.isSafeInteger(x.v)) || (campo === 'g' && typeof x.nome !== 'string')) throw 0;
+        if (!/^[\w-]{1,60}$/.test(id) || (campo === 'movs' && !(L.valida(x.d) && doc === 'm' + x.d.slice(0, 7) && Number.isSafeInteger(x.v) && x.v > 0 && /^[dr]$/.test(x.t))) || (campo === 'r' && !(typeof x.k === 'string' && x.k && /^[dr]$/.test(x.t))) || (campo === 'p' && !(x.n && x.cor && x.q > 0 && x.pm > 0 && /^[A-Z]{3}$/.test(x.cur) && L.valida(x.pd))) || (campo === 's' && !(x.b && Number.isSafeInteger(x.v) && L.valida(x.d))) || (campo === 'a' && !(/^(t$|[cg]:)/.test(x.alvo) && /^[ma]$/.test(x.p) && /^[ero]$/.test(x.u) && x.v > 0)) || (campo === 'o' && !Number.isSafeInteger(x.v)) || (campo === 'g' && typeof x.nome !== 'string') || (campo === 'k' && !(typeof x.n === 'string' && x.n))) throw 0;
         mud.push([doc, campo, id, campo === 'movs' ? campos(x) : x]);
       }
     }

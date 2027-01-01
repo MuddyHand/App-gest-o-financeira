@@ -203,7 +203,7 @@
     const comS = ok.filter(x => x.s !== null), ult = comS.at(-1);
     if (falhas) avisos.push(`Em ${falhas} ${falhas === 1 ? 'linha, o saldo não bate' : 'linhas, o saldo não bate'} certo com o valor. Pode faltar algum movimento.`);
     if (!comS.length) avisos.push('O extrato não traz o saldo em cada linha, por isso não deu para confirmar os valores.');
-    return { ...vazio, banco, sugestao: /^DATA LANC[^|]*\|DATA VALOR\|DESCRICAO\|VALOR\|SALDO$/.test(tb.cab) ? 'ActivoBank' : '', cab: tb.cab, avisos, fiavel: !avisos.length, saldo: ult ? { v: ult.s, d: ult.d } : null,
+    return { ...vazio, num: globalThis.Logica.numeroConta(fora), outra: globalThis.Logica.outraConta(fora.slice(0, 25)), banco, sugestao: /^DATA LANC[^|]*\|DATA VALOR\|DESCRICAO\|VALOR\|SALDO$/.test(tb.cab) ? 'ActivoBank' : '', cab: tb.cab, avisos, fiavel: !avisos.length, saldo: ult ? { v: ult.s, d: ult.d } : null,
       linhas: ok.filter(x => x.v).map(x => ({ d: x.d, v: Math.abs(x.v), t: x.v < 0 ? 'd' : 'r', n: /[\p{L}\p{N}]/u.test(x.n) ? x.n : '', duvida: !!x.falha })) };
   }
 

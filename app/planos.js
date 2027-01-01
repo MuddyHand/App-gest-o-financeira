@@ -6,10 +6,17 @@
   const GRUPOS = { ess: 'Essenciais', vida: 'Estilo de vida', outros: 'Outras' };
   const GRUPO_DE = { super: 'ess', casa: 'ess', transp: 'ess', saude: 'ess', educ: 'ess', banco: 'ess', creditos: 'ess', rest: 'vida', lazer: 'vida', compras: 'vida', levant: 'outros', outd: 'outros' };
 
+  /* Receitas que contam no mês seguinte: o ordenado entra no fim do mês e serve para o outro. regra: '' (não), '*' (todas) ou ids de
+     categorias separados por vírgulas. Só muda o mês em que contam: d passa a ser o dia 1 do mês seguinte e dr guarda a data verdadeira. */
+  const adia = (m, regra) => !!regra && m.t === 'r' && !m.pm && !L.neutra(m.c) && (regra === '*' || regra.split(',').includes(m.c));
+  const contar = (movs, regra) => regra ? movs.map(m => adia(m, regra) ? { ...m, d: L.somaMes(m.d.slice(0, 7), 1) + '-01', dr: m.d } : m).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0) : movs;
+  // Meses feitos com todas as receitas adiadas: o rendimento do mês corrente já entrou no anterior
+  const adiados = new WeakSet();
+
   // {"2026-12": {rec, des, cats}}. Transferências entre contas próprias não contam.
-  function porMes(movs) {
-    const r = {};
-    for (const m of movs) {
+  function porMes(movs, regra = '') {
+    const r = {}; if (regra === '*') adiados.add(r);
+    for (const m of contar(movs, regra)) {
       if (L.neutra(m.c)) continue;
       const x = r[m.d.slice(0, 7)] ??= { rec: 0, des: 0, cats: {} };
       if (m.t === 'r') x.rec += m.v; else { x.des += m.v; x.cats[m.c] = (x.cats[m.c] || 0) + m.v; }
@@ -18,12 +25,14 @@
   }
   // Meses com movimentos e já terminados
   const completos = (rm, agora) => Object.keys(rm).filter(m => m < agora).sort();
+  // Com as receitas adiadas, o primeiro mês nunca as tem e não serve para saber quanto costuma entrar ou sobrar
+  const comEntradas = (rm, agora) => { const v = completos(rm, agora); return adiados.has(rm) && v.length && !rm[v[0]].rec ? v.slice(1) : v; };
 
   /* Reparte o que falta de um objetivo anual pelos meses que restam, com mais peso nos meses em que costuma sobrar mais.
      O que se espera que sobre: o mesmo mês do ano anterior ou, sem ele, a mediana dos últimos seis meses. fixos: {"03": cêntimos}.
      Com pc (centésimos de %), o alvo é essa parte do rendimento de cada mês, somada, e o que falta reparte-se pelo rendimento. */
   function distribuir({ alvo, ano, rm, agora, fixos = {}, pc = 0 }) {
-    const ult = completos(rm, agora).slice(-6), base = mediana(ult.map(m => rm[m].rec - rm[m].des)), temHist = ult.length > 0;
+    const ult = comEntradas(rm, agora).slice(-6), base = mediana(ult.map(m => rm[m].rec - rm[m].des)), temHist = ult.length > 0;
     const meses = Array.from({ length: 12 }, (_, i) => {
       const mm = String(i + 1).padStart(2, '0'), m = `${ano}-${mm}`, antes = rm[`${ano - 1}-${mm}`], x = rm[m];
       return { m, mm, passado: m < agora, real: x ? x.rec - x.des : null, esperado: antes ? antes.rec - antes.des : temHist ? base : null, fixo: fixos[mm] ?? null, plano: 0, rend: rendimentoMes(rm, m, agora) };
@@ -77,11 +86,11 @@
   }
 
   // Rendimento de referência: média das entradas dos três últimos meses terminados, para o alerta não disparar antes de entrar o ordenado
-  const rendimento = (rm, ym) => { const ms = completos(rm, ym).slice(-3); return ms.length ? media(ms.map(m => rm[m].rec)) : rm[ym]?.rec || 0; };
+  const rendimento = (rm, ym) => { const ms = comEntradas(rm, ym).slice(-3); return ms.length ? media(ms.map(m => rm[m].rec)) : rm[ym]?.rec || 0; };
   /* Rendimento de um mês. Enquanto não termina, vale a estimativa (o mesmo mês do ano anterior ou a média dos três últimos meses),
      a não ser que já tenha entrado mais do que isso. Devolve {v, est}: est diz se é estimativa. */
   function rendimentoMes(rm, ym, agora) {
-    const real = rm[ym]?.rec || 0; if (ym < agora) return { v: real, est: false };
+    const real = rm[ym]?.rec || 0; if (ym < agora || (ym === agora && real && adiados.has(rm))) return { v: real, est: false };
     const e = rm[`${+ym.slice(0, 4) - 1}${ym.slice(4)}`]?.rec || (completos(rm, agora).length ? rendimento(rm, agora) : 0); return e > real ? { v: e, est: true } : { v: real, est: false };
   }
   // Objetivo mensal em euros: {v} ou {pc}, em centésimos de %
@@ -102,13 +111,14 @@
 
   // Um movimento escrito à mão conta para a conta que o utilizador indicou (ct) até um extrato o confirmar (b).
   // Saldo por banco: o do extrato (ou o acertado à mão) mais recente, mais os movimentos desse banco que entraram depois
-  function saldos(imports, mao, movs) {
+  function saldos(imports, mao, movs, contas = []) {
     const r = {};
     for (const i of imports) if (i.s != null && i.sd && (!r[i.b] || i.sd > r[i.b].d)) r[i.b] = { b: i.b, v: i.s, d: i.sd, de: 'extrato' };
     for (const m of mao) if (!r[m.b] || m.d >= r[m.b].d) r[m.b] = { b: m.b, v: m.v, d: m.d, de: 'mao' };
     for (const i of imports) r[i.b] ??= { b: i.b, v: null, d: '', de: '' };
     for (const i of imports) r[i.b].ext = true;
     for (const m of movs) if (!m.b && m.ct && !m.pm) r[m.ct] ??= { b: m.ct, v: null, d: '', de: '' };
+    for (const b of contas) r[b] ??= { b, v: null, d: '', de: '' };
     for (const x of Object.values(r)) { x.depois = 0; if (x.v !== null) for (const m of movs) { if (m.pm) continue; const d = m.b && m.od || m.d; if ((m.b || m.ct) === x.b && d > x.d) { x.v += m.t === 'r' ? m.v : -m.v; x.depois++; if (d > (x.ate || '')) x.ate = d; } } }
     return Object.values(r).sort((a, b) => a.b.localeCompare(b.b, 'pt'));
   }
@@ -160,5 +170,5 @@
     return r;
   }
 
-  globalThis.Planos = { OBRIGATORIAS, GRUPOS, GRUPO_DE, porMes, completos, distribuir, rendimentoMes, metaMes, tendencias, estrategias, rendimento, limiteAlerta, avaliar, saldos, moeda, lerQuantidade, lerPreco, valor, dividendo, dividendos, mapa };
+  globalThis.Planos = { adia, contar, comEntradas, OBRIGATORIAS, GRUPOS, GRUPO_DE, porMes, completos, distribuir, rendimentoMes, metaMes, tendencias, estrategias, rendimento, limiteAlerta, avaliar, saldos, moeda, lerQuantidade, lerPreco, valor, dividendo, dividendos, mapa };
 })();

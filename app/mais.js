@@ -5,7 +5,7 @@ globalThis.criarMais = c => {
   const agora = () => L.iso(new Date()).slice(0, 7), lista = (doc, campo) => Object.entries(c.docs[doc]?.[campo] || {}).filter(([, v]) => v).map(([id, v]) => ({ ...v, id }));
   const mesCurto = m => dataF(m + '-01', { month: 'short' }).replace('.', ''), sinal = v => (v > 0 ? '+' : v < 0 ? '−' : '') + eur(Math.abs(v));
   const barra = (parte, mau, nome) => `<div class="barra" role="img" aria-label="${esc(nome)}"><i class="${mau ? 'mau' : ''}" style="width:${Math.max(0, Math.min(1, parte)) * 100}%"></i></div>`;
-  let cacheDe = null, cache = null; const rm = () => { if (cacheDe !== c.movs) { cacheDe = c.movs; cache = P.porMes(c.movs); } return cache; };
+  let cacheDe = null, cache = null; const rm = () => { if (cacheDe !== c.movs) { cacheDe = c.movs; cache = P.porMes(c.movs, c.regra); } return cache; };
   const grupos = () => { const g = c.docs.grupos?.g || {}; return [...Object.entries(P.GRUPOS).map(([id, nome]) => ({ id, nome: g[id]?.nome || nome, fixo: 1 })), ...Object.entries(g).filter(([id, v]) => v && !P.GRUPOS[id]).map(([id, v]) => ({ id, nome: v.nome }))]; };
   const grupoDe = id => c.cats.find(x => x.id === id)?.gr || '', obrigatoria = id => !!c.cats.find(x => x.id === id)?.ob, nomeGrupo = id => grupos().find(g => g.id === id)?.nome || 'Sem grupo';
   const orcAnual = () => c.docs.cats?.c?._total?.oa || 0;
@@ -25,11 +25,73 @@ globalThis.criarMais = c => {
   }
 
   // ---------- Saldo por banco ----------
-  const osSaldos = () => P.saldos(c.imports, lista('saldos', 's'), c.movs);
+  const osSaldos = () => P.saldos(c.imports, lista('saldos', 's'), c.movs, lista('contas', 'k').map(x => x.n));
   function saldos() {
-    const v = osSaldos(); if (!v.length) return ''; const com = v.filter(x => x.v !== null);
-    return `<section id="saldos"><div class="cab"><h2>Saldo por conta</h2>${com.length > 1 ? `<b class="val">${eur(com.reduce((a, x) => a + x.v, 0))}</b>` : ''}</div><div class="bancos">${v.map(x => `<button type="button" data-saldo="${esc(x.b)}"><span>${esc(x.b)}</span><b class="val">${x.v === null ? 'Indicar saldo' : eur(x.v)}</b><small>${x.v === null ? x.ext ? 'O extrato não trouxe um saldo confirmado' : 'Indica quanto tem para a app somar os movimentos' : `${x.de === 'mao' ? 'indicado por ti em' : 'do extrato de'} ${esc(dataCurta(x.d))}${x.depois ? `, mais ${plural(x.depois, 'movimento', 'movimentos')} até ${esc(dataF(x.ate, { day: 'numeric', month: 'short' }))}` : ''}`}</small></button>`).join('')}</div></section>`;
+    const v = osSaldos(), nova = '<button type="button" class="link" data-novaconta>Nova conta ou saldo inicial</button>'; if (!v.length) return ''; const com = v.filter(x => x.v !== null);
+    return `<section id="saldos"><div class="cab"><h2>Saldo por conta</h2>${com.length > 1 ? `<b class="val">${eur(com.reduce((a, x) => a + x.v, 0))}</b>` : ''}</div><div class="bancos">${v.map(x => `<button type="button" data-saldo="${esc(x.b)}"><span>${esc(x.b)}</span><b class="val">${x.v === null ? 'Indicar saldo' : eur(x.v)}</b><small>${x.v === null ? x.ext ? 'O extrato não trouxe um saldo confirmado' : 'Indica quanto tem para a app somar os movimentos' : `${x.de === 'mao' ? 'indicado por ti em' : 'do extrato de'} ${esc(dataCurta(x.d))}${x.depois ? `, mais ${plural(x.depois, 'movimento', 'movimentos')} até ${esc(dataF(x.ate, { day: 'numeric', month: 'short' }))}` : ''}`}</small></button>`).join('')}</div>${nova}</section>`;
   }
+  // ---------- Contas ----------
+  const lerSaldo = t => { const neg = /^[-−]/.test(t), v = L.lerValor(t.replace(/^[-−]/, '')); return v === null ? null : neg ? -v : v; };
+  const movsDe = b => c.movs.filter(m => !m.pm && L.conta(m) === b), importsDe = b => c.imports.filter(i => i.b === b);
+  function cartaoContas() {
+    const v = osSaldos();
+    return `<section class="cartao" id="contas"><div class="cab"><div><h2>Contas</h2><p class="nota">Podes ter várias no mesmo banco, por exemplo à ordem, poupança e a prazo. Carrega numa para mudar o nome ou indicar o saldo inicial.</p></div><button type="button" class="forte" data-novaconta>Nova conta</button></div><div>${v.map(x => `<div class="mov simples"><button type="button" data-conta="${esc(x.b)}"><span class="d">${esc(x.b)}</span><span class="val">${x.v === null ? 'Indicar saldo' : eur(x.v)}</span><small>${[c.bancoDe(x.b) !== x.b && c.bancoDe(x.b), plural(movsDe(x.b).length, 'movimento', 'movimentos')].filter(Boolean).map(esc).join(' · ')}</small></button></div>`).join('') || '<p class="nota">Ainda não tens contas. Aparecem aqui quando inserires um extrato ou criares uma.</p>'}</div></section>`;
+  }
+  /* Saldo inicial: um valor num dia, sem movimento. Guarda-se no mesmo sítio do saldo acertado à mão. */
+  function abrirConta(b = '') {
+    const reg = lista('contas', 'k').find(x => x.n === b), mao = lista('saldos', 's').find(y => y.b === b), vazia = b && !movsDe(b).length && !importsDe(b).length, bk = b ? c.bancoDe(b) : '';
+    formulario({
+      titulo: b ? 'Editar conta' : 'Nova conta', apagar: vazia && { nome: 'Eliminar', fazer: () => gravar([...(reg ? [['contas', 'k', reg.id, null]] : []), ...(mao ? [['saldos', 's', mao.id, null]] : [])], 'Conta eliminada.') },
+      campos: `<label>Nome<input id="k-n" autocomplete="off" maxlength="40" placeholder="Por exemplo, CGD Poupança" value="${esc(b)}"></label><label>Banco<select id="k-bk">${op('', 'Nenhum', bk)}${[...new Set([...c.bancos, bk])].filter(Boolean).map(x => op(x, x, bk)).join('')}</select></label>
+        <div class="dois"><label>Saldo inicial<input id="k-v" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${mao ? campoEur(mao.v) : ''}"></label><label>No fim do dia<input id="k-d" type="date" value="${mao?.d || L.iso(new Date())}"></label></div>
+        <p class="nota">O saldo não cria nenhum movimento nem conta como receita. Os movimentos com data posterior somam-se a ele. Se um extrato trouxer um saldo mais recente, vale o do extrato.</p>`,
+      guardar: async () => {
+        const n = $('k-n').value.trim(), t = $('k-v').value.trim(), v = t ? lerSaldo(t) : null, d = $('k-d').value; if (!n) return 'Dá um nome à conta.'; if (n === '+') return 'Escolhe outro nome.';
+        const igual = c.contasEmUso().find(x => x !== b && L.mesmaConta(n, [x]) === x); if (igual) return `Já tens uma conta com o nome ${igual}.`;
+        if (t && v === null) return MAU; if (t && (!L.valida(d) || d > L.iso(new Date()))) return 'Escolhe uma data até hoje.';
+        const mud = [['contas', 'k', reg?.id || novoId(), { n, bk: $('k-bk').value }]];
+        if (b && n !== b) { mud.push(...c.movs.filter(m => m.b === b || (m.ct === b && !m.pm)).map(m => ['m' + m.d.slice(0, 7), 'movs', m.id, { b: m.b === b ? n : m.b || '', ct: m.ct === b ? n : m.ct || '' }]), ...importsDe(b).map(i => ['imports', 'i', i.id, { b: n }])); c.mudouNome(b, n); }
+        if (t) mud.push(['saldos', 's', mao?.id || novoId(), { b: n, v, d }]); else if (mao) mud.push(['saldos', 's', mao.id, null]);
+        return gravar(mud, 'Conta guardada.');
+      },
+    }); if (!b) $('k-n').focus();
+  }
+  // Passar um extrato já inserido para outra conta. O que já lá estiver não fica repetido.
+  function mudarExtrato(id) {
+    const i = c.imports.find(x => x.id === id), ligados = new Set((i.lg || '').split(',')), ms = c.movs.filter(m => m.g === id || (ligados.has(m.id) && m.b === i.b)), v = c.contas().filter(x => x !== i.b && x !== 'Dinheiro');
+    const f = formulario({
+      titulo: 'Passar para outra conta', botao: 'Passar',
+      campos: `<p>${esc(i.f)}: ${plural(ms.length, 'movimento', 'movimentos')}, agora em ${esc(i.b)}.</p><label>Conta<select id="k-ct">${op('', 'Escolhe a conta', '')}${v.map(x => op(x, x, '')).join('')}${op('+', 'Nova conta…', '')}</select></label><label id="k-nova" hidden>Nome da conta<input id="k-cn" autocomplete="off" maxlength="40"></label>`,
+      guardar: async () => {
+        const x = $('k-ct').value, n = x === '+' ? $('k-cn').value.trim() : x; if (!n) return x ? 'Escreve o nome da conta.' : 'Escolhe a conta.'; const para = L.mesmaConta(n, c.contasEmUso()); if (para === i.b) return 'O extrato já está nessa conta.';
+        const rep = new Set(L.cruzar(ms.map(m => ({ id: m.id, d: m.od, t: m.t, v: m.v, n: m.o })), c.movs.filter(m => m.b === para), para).repetidas.map(l => l.id)), doc = m => 'm' + m.d.slice(0, 7), mud = [];
+        for (const m of ms) {
+          const par = c.movs.find(y => y.id === m.par && y.par === m.id), fica = !rep.has(m.id) || c.movs.some(y => y.pm === m.id), solta = par && (!fica || L.conta(par) === para);
+          mud.push([doc(m), 'movs', m.id, fica ? { b: para, ...(solta ? { par: '' } : {}) } : null]); if (solta) mud.push([doc(par), 'movs', par.id, par.b ? { par: '' } : null]);
+        }
+        mud.push(['imports', 'i', id, { b: para, bk: i.bk || c.bancoDe(i.b) }]); if (!c.contasEmUso().includes(para)) mud.push(['contas', 'k', novoId(), { n: para, bk: i.bk || c.bancoDe(i.b) }]);
+        return gravar(mud, `Extrato passado para ${para}. Se faltar algum movimento, insere outra vez o mesmo ficheiro: os que já lá estão não se repetem.`);
+      },
+    });
+    f.addEventListener('change', () => { $('k-nova').hidden = $('k-ct').value !== '+'; if ($('k-ct').value === '+') $('k-cn').focus(); });
+  }
+
+  // ---------- Receitas que contam no mês seguinte ----------
+  const mesDe = m => dataF(m + '-01', { month: 'long' });
+  function notaReceitas() {
+    return `<p class="nota">${c.regra ? c.regra === '*' ? 'As receitas contam no mês seguinte àquele em que entram.' : `Estas receitas contam no mês seguinte: ${esc(c.regra.split(',').map(nomeCat).join(', '))}.` : 'As receitas contam no mês em que entram.'} <button type="button" class="link" data-adiar>Mudar</button></p>`;
+  }
+  function abrirAdiar() {
+    const r = c.regra, tem = new Set(r === '*' ? [] : r.split(',')), v = c.cats.filter(x => x.t === 'r' && (!x.o || tem.has(x.id)));
+    const f = formulario({
+      titulo: 'Em que mês contam as receitas',
+      campos: `<label>As receitas contam<select id="k-r">${op('', 'No mês em que entram', r)}${op('*', 'No mês seguinte, todas', r)}${op('c', 'No mês seguinte, só algumas', r && r !== '*' ? 'c' : '')}</select></label><div id="k-cats">${v.map(x => `<label class="visto"><input type="checkbox" value="${esc(x.id)}"${tem.has(x.id) ? ' checked' : ''}><span>${esc(x.nome)}</span></label>`).join('')}</div>
+        <p class="nota">Serve para quem recebe no fim do mês: o ordenado de dezembro passa a contar em janeiro. Muda o Resumo, os objetivos, as tendências e os alertas. As datas dos movimentos e os saldos das contas ficam iguais.</p>`,
+      guardar: async () => { const s = $('k-r').value, ids = [...f.querySelectorAll('#k-cats :checked')].map(x => x.value); if (s === 'c' && !ids.length) return 'Escolhe pelo menos uma categoria.'; return gravar([['cats', 'c', '_total', { ra: s === 'c' ? ids.join(',') : s }]], s ? 'As receitas passam a contar no mês seguinte.' : 'As receitas contam no mês em que entram.'); },
+    });
+    const ver = () => $('k-cats').hidden = $('k-r').value !== 'c'; f.addEventListener('change', ver); ver();
+  }
+
   function abrirSaldo(b) {
     const x = osSaldos().find(y => y.b === b), mao = lista('saldos', 's').find(y => y.b === b);
     formulario({
@@ -101,15 +163,15 @@ globalThis.criarMais = c => {
       anual = `<div class="cab"><span><b class="grande">${eur(d.poupado)}</b> <span class="nota">poupados nos meses terminados, de ${eur(alvo)}${a.pc ? ` (${pct(a.pc)} do rendimento)` : parteDe(alvo, d.rend) ? `, cerca de ${parteDe(alvo, d.rend)} do rendimento` : ''}</span></span><span class="nota">${!alvo ? 'Ainda sem rendimento registado' : d.falta ? `Faltam ${eur(d.falta)}` : 'Objetivo atingido'}</span></div>${barra(alvo ? d.poupado / alvo : 0, false, `${alvo ? Math.round(d.poupado / alvo * 100) : 0} % do objetivo`)}${a.pc && resto.length && d.rend ? `<p class="nota">O total é ${pct(a.pc)} do rendimento de cada mês. Nos meses por terminar, o rendimento é uma estimativa a partir dos meses anteriores e acerta-se com o que entrar.</p>` : ''}${conta ? `<p>${conta}</p>` : ''}${d.porRepartir ? `<p class="mau">Com os valores que fixaste ficam por distribuir ${eur(d.porRepartir)}.</p>` : ''}
         <div class="scroll"><table><thead><tr><th>Mês</th>${a.pc ? '<th class="n">Rendimento</th>' : ''}<th class="n">Poupado</th><th class="n">Costuma sobrar</th><th class="n">Sugestão, em euros</th></tr></thead><tbody>${d.meses.map(y => `<tr><td>${esc(dataF(y.m + '-01', { month: 'long' }))}</td>${a.pc ? `<td class="n">${y.rend.v ? `${y.rend.est ? '≈ ' : ''}${eur(y.rend.v)}` : ''}</td>` : ''}<td class="n ${y.real < 0 ? 'mau' : ''}">${y.real === null ? y.passado ? 'sem dados' : '' : eur(y.real)}</td><td class="n">${y.passado || y.esperado === null ? '' : eur(y.esperado)}</td><td class="n">${y.passado ? '' : `<input class="fixo" data-fixo="${y.mm}" inputmode="decimal" autocomplete="off" aria-label="Poupança para ${esc(nomeMes(y.m))}" value="${y.fixo === null ? '' : campoEur(y.fixo)}" placeholder="${campoEur(y.plano)}">`}</td></tr>`).join('')}</tbody></table></div>${resto.length ? `<p class="nota">${a.pc ? 'A sugestão segue o rendimento de cada mês, e junta o que ficou por poupar.' : 'A sugestão dá mais peso aos meses em que costuma sobrar mais.'} Escreve um valor para o fixares e a app redistribui o resto; apaga-o para voltar à sugestão.</p>` : ''}`;
     }
-    return `<div class="larg corpo">${c.avisoExemplo()}<div class="cab"><div><h1>Objetivos</h1><p class="nota">Poupança é o que entra menos o que sai, sem contar transferências entre as tuas contas.</p></div></div>
-      <section class="cartao" id="objmes"><div class="cab"><h2>Poupança mensal</h2>${c.navMes()}<button type="button" class="link" data-objmes>${temObj(om) ? 'Mudar objetivo' : 'Definir objetivo'}</button></div>${temObj(om) && !m ? `<p class="nota">O objetivo é ${pct(om.pc)} do rendimento, mas ${esc(nomeMes(c.mes))} não tem entradas registadas.</p>` : m ? `<div class="cab"><span><b class="grande ${poup < 0 ? 'mau' : ''}">${eur(poup)}</b> <span class="nota">em ${esc(nomeMes(c.mes))}, de ${eur(m)}${om.pc ? ` (${pct(om.pc)} do rendimento${mm.est ? ', estimativa' : ''})` : parteDe(m, mm.rend) ? `, ${mm.est ? 'cerca de ' : ''}${parteDe(m, mm.rend)} do rendimento` : ''}</span></span><span class="nota">${poup >= m ? 'Objetivo atingido' : `Faltam ${eur(m - poup)}`}</span></div>${barra(poup / m, false, `${Math.round(Math.max(0, poup) / m * 100)} % do objetivo`)}${om.pc ? `<p class="nota">${mm.est ? `Enquanto o mês não termina, conta com um rendimento de ${eur(mm.rend)}, a partir dos meses anteriores.` : `Entraram ${eur(mm.rend)} neste mês.`}</p>` : ''}` : '<p class="nota">Um valor em euros ou uma percentagem do rendimento, igual para todos os meses.</p>'}</section>
+    return `<div class="larg corpo">${c.avisoExemplo()}<div class="cab"><div><h1>Objetivos</h1><p class="nota">Poupança é o que entra menos o que sai, sem contar transferências entre as tuas contas.</p>${notaReceitas()}</div></div>
+      <section class="cartao" id="objmes"><div class="cab"><h2>Poupança mensal</h2>${c.navMes()}<button type="button" class="link" data-objmes>${temObj(om) ? 'Mudar objetivo' : 'Definir objetivo'}</button></div>${temObj(om) && !m ? `<p class="nota">O objetivo é ${pct(om.pc)} do rendimento, mas ${esc(nomeMes(c.mes))} não tem entradas registadas.</p>` : m ? `<div class="cab"><span><b class="grande ${poup < 0 ? 'mau' : ''}">${eur(poup)}</b> <span class="nota">em ${esc(nomeMes(c.mes))}, de ${eur(m)}${om.pc ? ` (${pct(om.pc)} do rendimento${mm.est ? ', estimativa' : ''})` : parteDe(m, mm.rend) ? `, ${mm.est ? 'cerca de ' : ''}${parteDe(m, mm.rend)} do rendimento` : ''}</span></span><span class="nota">${poup >= m ? 'Objetivo atingido' : `Faltam ${eur(m - poup)}`}</span></div>${barra(poup / m, false, `${Math.round(Math.max(0, poup) / m * 100)} % do objetivo`)}${om.pc ? `<p class="nota">${mm.est ? `Enquanto o mês não termina, conta com um rendimento de ${eur(mm.rend)}, a partir dos meses anteriores.` : `${c.regra ? 'Contam' : 'Entraram'} ${eur(mm.rend)} ${c.regra ? 'como rendimento deste' : 'neste'} mês.`}</p>` : ''}` : '<p class="nota">Um valor em euros ou uma percentagem do rendimento, igual para todos os meses.</p>'}</section>
       <section class="cartao" id="objano"><div class="cab"><div class="mes"><h2>Poupança em ${ano}</h2><button type="button" data-anoobj="-1" aria-label="Ano anterior">‹</button><button type="button" data-anoobj="1" aria-label="Ano seguinte">›</button></div><button type="button" class="link" data-objano>${temObj(a) ? 'Mudar objetivo' : 'Definir objetivo'}</button></div>${anual}</section>${cartaoAlertas()}</div>`;
   }
 
   // ---------- Tendências ----------
   const vista = { por: 'cat', n: 12, sel: '' };
   function tendencias() {
-    const cab = `${c.avisoExemplo()}<div><h1>Tendências</h1><p class="nota">Só conta meses já terminados.</p></div>`, porG = vista.por === 'grupo', t = P.tendencias(rm(), agora(), porG ? id => grupoDe(id) || '_' : id => id, vista.n);
+    const cab = `${c.avisoExemplo()}<div><h1>Tendências</h1><p class="nota">Só conta meses já terminados.</p>${c.regra ? notaReceitas() : ''}</div>`, porG = vista.por === 'grupo', t = P.tendencias(rm(), agora(), porG ? id => grupoDe(id) || '_' : id => id, vista.n);
     if (t.meses.length < 2 || !t.linhas.length) return `<div class="larg corpo">${cab}<section class="cartao"><p class="nota">Preciso de despesas em pelo menos dois meses terminados para mostrar tendências.</p></section></div>`;
     const nome = id => porG ? nomeGrupo(id) : nomeCat(id), s = t.linhas.find(l => l.id === vista.sel) || t.linhas[0], max = Math.max(1, ...s.vs);
     const muda = l => l.dif === null ? '<small>Poucos meses para comparar</small>' : Math.abs(l.dif) < 100 ? '<small>Estável</small>' : `<small class="${l.dif > 0 ? 'mau' : 'bom'}">${l.dif > 0 ? '▲' : '▼'} ${eur(Math.abs(l.dif))} por mês${l.pct === null ? '' : ` (${l.pct > 0 ? '+' : '−'}${Math.abs(l.pct)} %)`}</small>`;
@@ -120,7 +182,7 @@ globalThis.criarMais = c => {
   }
   function estrategias() {
     const v = P.estrategias(c.movs, rm(), agora(), obrigatoria), ms = P.completos(rm(), agora()).slice(-3), t = ms.map(m => rm()[m]), des = t.reduce((a, x) => a + x.des, 0), ob = t.reduce((a, x) => a + Object.entries(x.cats).reduce((b, [id, y]) => b + (obrigatoria(id) ? y : 0), 0), 0);
-    const tot = v.reduce((a, x) => a + x.p, 0), sobra = Math.round(t.reduce((a, x) => a + x.rec - x.des, 0) / (t.length || 1)), ano = +agora().slice(0, 4), a = obj('a' + ano), d = temObj(a) && planoAno(a, ano), meta = Math.max(P.metaMes(obj('m'), rm(), agora(), agora()).v, d ? Math.round(d.falta / d.meses.filter(x => !x.passado).length) : 0);
+    const tot = v.reduce((a, x) => a + x.p, 0), ce = P.comEntradas(rm(), agora()).slice(-3).map(m => rm()[m]), sobra = Math.round(ce.reduce((a, x) => a + x.rec - x.des, 0) / (ce.length || 1)), ano = +agora().slice(0, 4), a = obj('a' + ano), d = temObj(a) && planoAno(a, ano), meta = Math.max(P.metaMes(obj('m'), rm(), agora(), agora()).v, d ? Math.round(d.falta / d.meses.filter(x => !x.passado).length) : 0);
     const txt = x => x.tipo === 'subiu' ? [`${nomeCat(x.c)} subiu`, `Passou de ${eur(x.de)} para ${eur(x.para)} por mês. Voltar ao que era poupa ${eur(x.p)} por mês.`]
       : x.tipo === 'corte' ? [`Gastar menos 10 % em ${nomeCat(x.c)}`, `Gastas ${eur(x.para)} por mês. Menos 10 % são ${eur(x.p)} por mês, ou ${eur(x.p * 12)} por ano.`]
       : x.tipo === 'regulares' ? ['Pagamentos que se repetem', `${x.itens.map(i => `${i.n} (${eur(i.v)})`).join(', ')}. Ao todo são cerca de ${eur(x.ano)} por ano. Vê se ainda usas todos.`]
@@ -272,7 +334,7 @@ globalThis.criarMais = c => {
 
   const ano = () => String(anoObj);
   const CLIQUES = {
-    saldo: abrirSaldo, alerta: id => abrirAlerta(lista('alertas', 'a').find(a => a.id === id)), novoalerta: () => abrirAlerta(), para: h => c.irPara(h), tend: id => { vista.sel = id; desenhar(); $('tgraf').scrollIntoView({ block: 'nearest' }); },
+    saldo: abrirSaldo, novaconta: () => abrirConta(), conta: abrirConta, mudarconta: mudarExtrato, adiar: abrirAdiar, alerta: id => abrirAlerta(lista('alertas', 'a').find(a => a.id === id)), novoalerta: () => abrirAlerta(), para: h => c.irPara(h), tend: id => { vista.sel = id; desenhar(); $('tgraf').scrollIntoView({ block: 'nearest' }); },
     anoobj: n => { anoObj += +n; desenhar(); },
     orcanual: () => pedirValor('Orçamento anual', 'Quanto contas gastar num ano. Serve para alertas em percentagem do orçamento.', orcAnual(), v => gravar([['cats', 'c', '_total', { oa: v }]], 'Orçamento anual guardado.')),
     objmes: () => pedirObjetivo('Poupança mensal', 'Aplica-se a todos os meses. O rendimento são as entradas do mês, sem transferências entre as tuas contas.', obj('m'), o => { const r = P.metaMes(o, rm(), c.mes, agora()); return !r.rend ? `Ainda sem rendimento em ${nomeMes(c.mes)}.` : o.pc ? `Em ${nomeMes(c.mes)} dá ${r.est ? 'cerca de ' : ''}${eur(r.v)}.` : `Em ${nomeMes(c.mes)} é ${r.est ? 'cerca de ' : ''}${parteDe(r.v, r.rend)} do rendimento.`; }, (o, t) => gravar([['objs', 'o', 'm', o]], t)),
@@ -280,7 +342,7 @@ globalThis.criarMais = c => {
     inv: id => abrirInv(posicoes().find(p => p.id === id)), novoinv: () => abrirInv(), precos: abrirPrecos, novodiv: () => abrirDiv(), div: id => { divAberto = true; abrirDiv(divs().find(x => x.id === id)); }, anodiv: n => { divAberto = !!$('listadiv')?.open; anoDiv += +n; desenhar(); }, grupo: id => abrirGrupo(grupos().find(g => g.id === id)), novogrupo: () => abrirGrupo(),
   };
   return {
-    ecras: { objetivos, tendencias, investimentos }, depois() { obsMapa.disconnect(); if ($('mapa')) { desenharMapa(); obsMapa.observe($('mapa')); } }, saldos, avisos, formulario, eliminarCat, cartaoGrupos, grupos,
+    ecras: { objetivos, tendencias, investimentos }, depois() { obsMapa.disconnect(); if ($('mapa')) { desenharMapa(); obsMapa.observe($('mapa')); } }, saldos, cartaoContas, notaReceitas, mesDe, avisos, formulario, eliminarCat, cartaoGrupos, grupos,
     clique(d) { for (const k in CLIQUES) if (k in d) { CLIQUES[k](d[k]); return true; } return false; },
     mudar(e) {
       if (e.id === 'tp' || e.id === 'tn') { if (e.id === 'tp') { vista.por = e.value; vista.sel = ''; } else vista.n = +e.value; desenhar(); return true; }

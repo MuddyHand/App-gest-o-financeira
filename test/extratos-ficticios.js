@@ -31,12 +31,12 @@ const MOV_CGD = [
   ['2026-12-10', 'TRF PARA CONTA POUPANCA', -30000], ['2026-12-18', 'COMPRA 4412 ZXPTO LDA', -1999],
   ['2026-12-23', 'ORDENADO DEZEMBRO EMPRESA EXEMPLO', 145000], ['2026-12-28', 'REEMBOLSO WORTEN', 3999],
 ];
-function cgd({ movs = MOV_CGD, inicial = 120000, desc = false } = {}) {
+function cgd({ movs = MOV_CGD, inicial = 120000, desc = false, conta = '' } = {}) {
   let s = inicial;
   let l = movs.map(([d, n, v]) => { s += v; return [[40, d], [100, d], [160, n], [430, pt(v), 1], [540, pt(s), 1]]; });
   if (desc) l.reverse();
   return pdf([[
-    { y: 40, cols: [[40, 'Caixa Geral de Depósitos, S.A.']] }, { y: 60, cols: [[40, 'Consulta de movimentos 2026-12-01 a 2026-12-31']] },
+    { y: 40, cols: [[40, 'Caixa Geral de Depósitos, S.A.']] }, ...(conta ? [{ y: 50, cols: [[40, conta]] }] : []), { y: 60, cols: [[40, 'Consulta de movimentos 2026-12-01 a 2026-12-31']] },
     { y: 75, cols: [[40, 'Saldo contabilístico'], [540, pt(s) + ' EUR', 1]] },
     { y: 95, cols: [[40, 'Data Mov.'], [100, 'Data Valor'], [160, 'Descrição'], [410, 'Valor'], [470, 'Saldo Contabilístico']] },
     ...linhasDe(110, l), { y: 800, cols: [[40, 'Página 1 de 1 - emitido em 2027-01-01']] }]]);
